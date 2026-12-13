@@ -1,0 +1,19 @@
+{{define "nav"}}
+<header class="topbar">
+  <div class="container topbar-inner">
+    <a class="brand" href="/"><img src="/static/img/favicon.svg" alt="" width="22" height="22"> GeoView</a>
+    <nav class="tabs">
+      <a href="/view">Wall</a>
+      <a href="/dashboard" {{if eq .Active "dashboard"}}aria-current="page"{{end}}>Dashboard</a>
+      <a href="/run" {{if eq .Active "run"}}aria-current="page"{{end}}>Run</a>
+      <a href="/targets" {{if eq .Active "targets"}}aria-current="page"{{end}}>Targets</a>
+      {{if .User.IsAdmin}}<a href="/admin" {{if eq .Active "admin"}}aria-current="page"{{end}}>Admin</a>{{end}}
+    </nav>
+    <form class="whoami" method="post" action="/logout">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <span class="muted">{{.User.Username}} · {{.User.Role}}</span>
+      <button class="btn ghost small" type="submit">Sign out</button>
+    </form>
+  </div>
+</header>
+{{end}}

@@ -1,0 +1,12 @@
+{
+  "name": "geopulse-render",
+  "private": true,
+  "description": "GeoPulse page-render worker: one Playwright page load with all media blocked.",
+  "main": "render.js",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "playwright-core": "1.65.2"
+  }
+}

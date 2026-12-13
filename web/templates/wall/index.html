@@ -1,0 +1,54 @@
+{{define "content"}}{{end}}
+{{define "wall"}}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wall · GeoView</title>
+  <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/wall.css">
+  <script defer src="/static/js/wall.js"></script>
+</head>
+<body class="wall-body">
+  <header class="wall-top">
+    <a class="wall-brand" href="/dashboard"><img src="/static/img/favicon.svg" alt="" width="18" height="18"> GeoView</a>
+    <span class="wall-hint">Click 🔈 or press 1–9 for sound · M mutes all · F full screen · L hides labels · Esc closes a big panel</span>
+    <span class="wall-actions">
+      <button type="button" data-act="mute-all">Mute all</button>
+      <button type="button" data-act="labels">Labels</button>
+      <button type="button" data-act="fullscreen">Full screen</button>
+      {{if .User.IsAdmin}}<a href="/admin#wall">Edit wall</a>{{end}}
+    </span>
+  </header>
+  <button type="button" class="wall-reveal" data-act="labels" title="Show the header and panel labels (L)">Show labels</button>
+  {{with .Data}}
+  <main class="wall" style="--cols: {{.Cols}}; --rows: {{.Rows}}">
+    {{range .Panels}}
+    <section class="panel" data-num="{{.Num}}" data-kind="{{.Kind}}">
+      <div class="panel-bar">
+        <span class="panel-num">{{.Num}}</span>
+        <span class="panel-title">{{if .Title}}{{.Title}}{{else if .Label}}{{.Label}}{{else}}Empty{{end}}</span>
+        {{if .Src}}
+        {{if .HasSoundControl}}<button type="button" data-act="sound" aria-label="Sound on this panel" title="Sound on this panel">🔈</button>{{end}}
+        <button type="button" data-act="expand" aria-label="Enlarge panel" title="Enlarge / restore">⤢</button>
+        <button type="button" data-act="reload" aria-label="Reload panel" title="Reload">↻</button>
+        <a href="{{.URL}}" target="_blank" rel="noopener noreferrer" aria-label="Open original" title="Open original">↗</a>
+        {{end}}
+      </div>
+      {{if .Src}}
+      <iframe src="{{.Src}}" title="{{if .Title}}{{.Title}}{{else}}Panel {{.Num}}{{end}}" loading="eager"
+              allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen
+              referrerpolicy="strict-origin-when-cross-origin"
+              {{if .Sandboxed}}sandbox="allow-scripts allow-same-origin allow-popups allow-forms allow-presentation"{{end}}></iframe>
+      {{else}}
+      <div class="panel-empty">
+        <p>Panel {{.Num}} is empty.</p>
+        {{if $.User.IsAdmin}}<p><a href="/admin#wall">Add a link in Admin → Wall</a></p>{{else}}<p>Ask the admin to add a link.</p>{{end}}
+      </div>
+      {{end}}
+    </section>
+    {{end}}
+  </main>
+  {{end}}
+</body>
+</html>{{end}}

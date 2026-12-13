@@ -1,0 +1,23 @@
+# GeoPulse server: static Go binary (no CGO) on a distroless non-root base.
+FROM golang:1.23-alpine AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+ARG VERSION=dev
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/geopulse-server ./cmd/server \
+ && mkdir -p /out/data
+
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /out/geopulse-server /usr/local/bin/geopulse-server
+# Pre-create /data owned by nonroot so a fresh named volume is writable.
+COPY --from=build --chown=65532:65532 /out/data /data
+ENV GEOPULSE_ADDR=:8080 \
+    GEOPULSE_DATA_DIR=/data \
+    GEOPULSE_LOG_FORMAT=json
+VOLUME ["/data"]
+EXPOSE 8080
+USER nonroot:nonroot
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD ["/usr/local/bin/geopulse-server", "healthcheck"]
+ENTRYPOINT ["/usr/local/bin/geopulse-server"]
+CMD ["serve"]

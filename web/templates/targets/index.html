@@ -1,0 +1,49 @@
+{{define "content"}}
+<div class="page-head">
+  <h1>Targets</h1>
+  <p class="muted">Channels, videos, Pages and profiles being monitored. API checks (YouTube, Facebook, TikTok, Vimeo, X, Instagram, Twitch) run centrally; reachability and render run on the region agents.</p>
+</div>
+
+{{if .User.IsAdmin}}
+<section class="card">
+  <h2>Add targets</h2>
+  <form class="stack" hx-post="/targets/add" hx-target="#add-results" hx-indicator="#add-spin">
+    <div class="add-grid">
+      <label>One item per line
+        <textarea id="add-lines" name="lines" rows="6" required
+          hx-post="/targets/detect" hx-trigger="input changed delay:400ms, load" hx-target="#detect"
+          placeholder="Mammoth Club&#10;@mammothclub&#10;https://youtu.be/dQw4w9WgXcQ&#10;https://www.youtube.com/playlist?list=PL…&#10;https://www.facebook.com/MammothClub"></textarea>
+      </label>
+      <div id="detect" class="detect-box" aria-live="polite"></div>
+    </div>
+    <label class="narrow">Tags (comma separated, optional)
+      <input id="add-tags" name="tags" maxlength="300" placeholder="Mammoth Club – all">
+    </label>
+    <div class="row">
+      <button class="btn primary" type="submit">Add &amp; resolve</button>
+      <span id="add-spin" class="htmx-indicator muted small">Resolving…</span>
+      <span class="muted small">Channel names are searched (101 quota units each) and you pick the right match. Playlists expand into their videos (up to 200).</span>
+    </div>
+  </form>
+  <div id="add-results"></div>
+</section>
+{{end}}
+
+<section class="card" x-data>
+  <div class="card-head">
+    <h2>All targets</h2>
+    <div class="row">
+      {{if .User.IsAdmin}}
+      <button class="btn small primary" type="button" data-grid-action="check" data-grid-target="targets-grid">Check selected</button>
+      <button class="btn small" type="button" data-grid-action="check-all" data-grid-target="targets-grid">Check all</button>
+      <button class="btn small danger" type="button" data-grid-action="delete" data-grid-target="targets-grid">Delete selected</button>
+      {{end}}
+      <button class="btn small" type="button" data-export-grid="targets-grid">Export CSV</button>
+    </div>
+  </div>
+  <div id="grid-msg" class="grid-msg" aria-live="polite"></div>
+  <div id="targets-grid" class="grid ag-theme-quartz-auto-dark" data-grid="targets" {{if .User.IsAdmin}}data-selectable="1"{{end}}
+       data-empty="No targets yet. Add some above."></div>
+  <p class="muted small">Each target is checked at most once per minimum re-check interval (Admin → Limits, never below 5 minutes). Extra requests show “skipped – too soon”.</p>
+</section>
+{{end}}

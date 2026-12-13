@@ -1,0 +1,64 @@
+{{define "target-drawer"}}{{$t := .Target}}{{$d := .Details}}
+<header class="drawer-head">
+  <p class="muted small"><span class="badge badge-{{$t.Platform}}">{{.Label}}</span>{{if not $t.Enabled}} · <span class="pill">disabled</span>{{end}}</p>
+  <h2 id="drawer-title">{{$t.DisplayName}}</h2>
+  <p class="small"><a href="/targets/{{$t.ID}}">Open full page →</a> · <a href="{{$t.URL}}" target="_blank" rel="noopener noreferrer">Original ↗</a></p>
+</header>
+
+<section>
+  <h3>Latest API check</h3>
+  {{with .Latest}}
+    <p class="status-line">{{template "status-pill" .Status}} <span>{{.Summary}}</span></p>
+    <p class="muted small">Checked {{ts .CreatedAt}}{{with .LatencyMS}} · {{.}} ms{{end}}</p>
+    {{if $d.Issues}}<ul class="issues">{{range $d.Issues}}<li class="sev-{{.Severity}}">{{.Text}}</li>{{end}}</ul>{{end}}
+  {{else}}
+    <p class="muted">No API check yet.</p>
+  {{end}}
+  {{if .Geo}}<p class="small">Available in <strong>{{.Available}}</strong> of {{len .Geo}} countries{{if .Blocked}}; blocked in {{range $i, $c := .Blocked}}{{if $i}}, {{end}}{{$c.Code}}{{end}}{{end}}.</p>{{end}}
+</section>
+
+<section>
+  <h3>Regions</h3>
+  {{if .Regional}}
+  <div class="drawer-shots">
+    {{range .Regional}}
+    <figure class="drawer-shot">
+      {{if .ScreenshotPath}}<a href="/screenshots/{{.ID}}" target="_blank" rel="noopener"><img src="/screenshots/{{.ID}}" alt="Screenshot from {{.Region}}" loading="lazy"></a>
+      {{else if eq .CheckType "render"}}<div class="drawer-noshot">no screenshot</div>{{end}}
+      <figcaption>
+        <code>{{.Region}}</code> {{template "status-pill" .Status}}<br>
+        <span class="small muted">{{.CheckType}}{{with .HTTPCode}} · HTTP {{.}}{{end}}{{with .LatencyMS}} · {{.}} ms{{end}}{{if .Country}} · {{with .City}}{{.}}, {{end}}{{.Country}}{{end}}</span><br>
+        <span class="small">{{.Summary}}</span>
+        <details class="small"><summary>Raw JSON</summary><pre class="raw">{{prettyJSON .DetailsJSON}}</pre></details>
+      </figcaption>
+    </figure>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="muted small">No regional checks yet. On Run, tick Reachability or Page render.</p>
+  {{end}}
+</section>
+
+<section>
+  <h3>History <span class="muted small">(newest {{len .History}})</span></h3>
+  {{if .History}}
+  <table class="table compact">
+    <thead><tr><th>When</th><th>Region</th><th>Check</th><th>Status</th><th>Summary</th></tr></thead>
+    <tbody>
+    {{range .History}}
+      <tr><td class="small">{{ts .CreatedAt}}</td><td><code>{{.Region}}</code></td><td>{{.CheckType}}</td><td>{{template "status-pill" .Status}}</td>
+          <td class="small">{{.Summary}}{{with .LatencyMS}} <span class="muted">· {{.}} ms</span>{{end}}</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="muted small">No checks yet.</p>
+  {{end}}
+</section>
+
+{{with .RawJSON}}
+<section>
+  <details><summary>Raw JSON of the latest API check</summary><pre class="raw">{{.}}</pre></details>
+</section>
+{{end}}
+{{end}}

@@ -1,0 +1,56 @@
+{
+  "kind": "youtube#videoListResponse",
+  "items": [
+    {
+      "kind": "youtube#video",
+      "id": "AAAAAAAAAA1",
+      "snippet": {
+        "publishedAt": "2026-03-01T12:00:00Z",
+        "channelId": "UCaaaaaaaaaaaaaaaaaaaaaa",
+        "title": "Public video blocked in DE and FR",
+        "thumbnails": {"medium": {"url": "https://i.ytimg.com/vi/AAAAAAAAAA1/mqdefault.jpg"}},
+        "channelTitle": "Example Channel",
+        "liveBroadcastContent": "none"
+      },
+      "contentDetails": {
+        "duration": "PT3M21S",
+        "definition": "hd",
+        "regionRestriction": {"blocked": ["DE", "FR"]},
+        "contentRating": {}
+      },
+      "status": {
+        "uploadStatus": "processed",
+        "privacyStatus": "public",
+        "license": "youtube",
+        "embeddable": true,
+        "publicStatsViewable": true,
+        "madeForKids": false
+      },
+      "statistics": {"viewCount": "1234", "likeCount": "56", "commentCount": "7"}
+    },
+    {
+      "kind": "youtube#video",
+      "id": "AAAAAAAAAA2",
+      "snippet": {
+        "publishedAt": "2026-03-02T12:00:00Z",
+        "channelId": "UCaaaaaaaaaaaaaaaaaaaaaa",
+        "title": "Unlisted, not embeddable, age restricted, US only",
+        "channelTitle": "Example Channel",
+        "liveBroadcastContent": "none"
+      },
+      "contentDetails": {
+        "duration": "PT10M",
+        "regionRestriction": {"allowed": ["US"]},
+        "contentRating": {"ytRating": "ytAgeRestricted"}
+      },
+      "status": {
+        "uploadStatus": "processed",
+        "privacyStatus": "unlisted",
+        "embeddable": false,
+        "madeForKids": false
+      },
+      "statistics": {"viewCount": "10"}
+    }
+  ],
+  "pageInfo": {"totalResults": 2, "resultsPerPage": 2}
+}

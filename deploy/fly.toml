@@ -1,0 +1,42 @@
+# GeoPulse region agents on Fly.io: one app, one Machine per region.
+# Deploy with scripts/fly-deploy.ps1 (Windows) or scripts/fly-deploy.sh, run
+# from the repository root. They pass --app, --dockerfile and the regions.
+#
+# All regions share https://<app>.fly.dev. GeoPulse picks the region of each
+# request with the Fly-Prefer-Region header and checks that the agent which
+# answered reports that region (FLY_REGION).
+
+app = "geopulse-agents"
+primary_region = "iad"
+
+[env]
+  # Region comes from FLY_REGION. Never open browser windows on a server.
+  GEOPULSE_AGENT_ADDR = ":8081"
+  GEOPULSE_AGENT_ALLOW_HEADED = "0"
+  GEOPULSE_AGENT_MAX_RENDERS = "1"
+
+[http_service]
+  internal_port = 8081
+  force_https = true
+  # Machines stop when idle and start on the next request, so an idle agent
+  # costs almost nothing. GeoPulse never pings Fly agents for this reason.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 2
+    hard_limit = 4
+
+  [[http_service.checks]]
+    grace_period = "15s"
+    interval = "60s"
+    method = "GET"
+    path = "/healthz"
+    timeout = "5s"
+
+[[vm]]
+  # Chromium needs about 300 MB per render; 1 GB leaves headroom.
+  size = "shared-cpu-1x"
+  memory = "1gb"

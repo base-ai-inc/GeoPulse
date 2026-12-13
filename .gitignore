@@ -1,0 +1,12 @@
+.env
+/data/
+/bin/
+*.db
+*.db-shm
+*.db-wal
+__pycache__/
+.venv/
+node_modules/
+*.exe
+.pytest_cache/
+.claude/settings.local.json

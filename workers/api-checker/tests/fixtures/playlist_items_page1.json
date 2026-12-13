@@ -1,0 +1,8 @@
+{
+  "kind": "youtube#playlistItemListResponse",
+  "nextPageToken": "PAGE2",
+  "items": [
+    {"contentDetails": {"videoId": "AAAAAAAAAA1"}},
+    {"contentDetails": {"videoId": "AAAAAAAAAA2"}}
+  ]
+}

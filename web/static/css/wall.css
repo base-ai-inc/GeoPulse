@@ -1,0 +1,80 @@
+/* GeoView wall: full-viewport grid of embedded players. */
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+.wall-body {
+  display: flex; flex-direction: column;
+  background: #050707; color: #d9e2de;
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  overflow: hidden;
+}
+.wall-body a { color: #7fd1bc; }
+button { font: inherit; }
+
+.wall-top {
+  display: flex; align-items: center; gap: 16px;
+  padding: 4px 10px; background: #0d1312; border-bottom: 1px solid #1d2725;
+  flex: 0 0 auto;
+}
+.wall-brand { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; text-decoration: none; color: #d9e2de !important; }
+.wall-hint { color: #7d8a85; font-size: 12px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wall-actions { display: inline-flex; gap: 6px; }
+.wall-actions button, .wall-actions a {
+  background: #1a2321; color: #d9e2de; border: 1px solid #2b3835; border-radius: 6px;
+  padding: 2px 10px; cursor: pointer; text-decoration: none; font-size: 13px;
+}
+.wall-actions button:hover, .wall-actions a:hover { background: #24302d; }
+.wall-actions button[aria-pressed="true"] { border-color: #4fb39c; }
+
+.wall {
+  flex: 1 1 auto; min-height: 0;
+  display: grid; gap: 4px; padding: 4px;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+}
+
+.panel {
+  position: relative; min-width: 0; min-height: 0;
+  display: flex; flex-direction: column;
+  background: #000; border: 2px solid #121a18; border-radius: 6px; overflow: hidden;
+}
+.panel.has-sound { border-color: #4fb39c; }
+.panel-bar {
+  display: flex; align-items: center; gap: 6px;
+  padding: 2px 6px; background: #0d1312; flex: 0 0 auto; font-size: 13px;
+}
+.panel-num {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 4px;
+  border-radius: 4px; background: #1d2725; font-weight: 700; font-size: 12px;
+}
+.panel.has-sound .panel-num { background: #4fb39c; color: #04110d; }
+.panel-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.panel-bar button, .panel-bar a {
+  background: none; border: 0; color: #9fb0aa; cursor: pointer; padding: 0 4px;
+  text-decoration: none; font-size: 15px; line-height: 20px;
+}
+.panel-bar button:hover, .panel-bar a:hover { color: #fff; }
+.panel iframe { flex: 1 1 auto; width: 100%; min-height: 0; border: 0; background: #000; }
+.panel-empty {
+  flex: 1; display: grid; place-content: center; text-align: center; color: #5f6c68;
+  border: 1px dashed #1f2a27; margin: 6px; border-radius: 6px;
+}
+.panel-empty p { margin: 4px 0; }
+
+/* One panel enlarged over the whole wall. */
+.panel.expanded { position: fixed; inset: 0; z-index: 10; border-radius: 0; }
+
+/* Labels hidden (L): the header and panel bars are removed so players get every pixel.
+   A faint "Show labels" button stays in the top-right corner and brightens when the mouse moves. */
+.wall-body.no-labels .panel-bar { display: none; }
+.wall-body.no-labels .wall-top { display: none; }
+.wall-body.no-labels .panel.has-sound { border-color: #4fb39c; }
+.wall-reveal {
+  display: none; position: fixed; top: 8px; right: 8px; z-index: 50;
+  background: rgba(13, 19, 18, .85); color: #d9e2de; border: 1px solid #2b3835; border-radius: 6px;
+  padding: 3px 10px; font-size: 12px; cursor: pointer;
+  opacity: .2; transition: opacity .3s;
+}
+.wall-body.no-labels .wall-reveal { display: block; }
+.wall-body.no-labels.pointer-active .wall-reveal, .wall-reveal:hover, .wall-reveal:focus-visible { opacity: 1; }
+
+:focus-visible { outline: 2px solid #4fb39c; outline-offset: 1px; }

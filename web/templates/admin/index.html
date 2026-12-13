@@ -1,0 +1,550 @@
+{{define "content"}}
+<div class="page-head">
+  <h1>Admin</h1>
+  <p class="muted">Wall layout, credentials, limits and users.</p>
+</div>
+
+<div class="admin" data-tab="{{.Data.Tab}}" x-data="{ tab: (location.hash.slice(1) || $el.dataset.tab) }"
+     x-init="window.addEventListener('hashchange', () => tab = location.hash.slice(1) || $el.dataset.tab)">
+  <nav class="side-tabs" aria-label="Admin sections">
+    <a href="#wall" :aria-current="tab === 'wall' && 'page'">Wall</a>
+    <a href="#credentials" :aria-current="tab === 'credentials' && 'page'">Credentials</a>
+    <a href="#agents" :aria-current="tab === 'agents' && 'page'">Region agents</a>
+    <a href="#limits" :aria-current="tab === 'limits' && 'page'">Limits</a>
+    <a href="#schedules" :aria-current="tab === 'schedules' && 'page'">Schedules</a>
+    <a href="#alerts" :aria-current="tab === 'alerts' && 'page'">Alerts</a>
+    <a href="#data" :aria-current="tab === 'data' && 'page'">Data</a>
+    <a href="#users" :aria-current="tab === 'users' && 'page'">Users</a>
+    <a href="#audit" :aria-current="tab === 'audit' && 'page'">Audit log</a>
+  </nav>
+
+  <div class="admin-body">
+    <section class="card" x-show="tab === 'wall'" x-cloak>
+      <div class="row spread">
+        <h2>Wall</h2>
+        <a class="btn" href="/view" target="_blank" rel="noopener">Open wall ↗</a>
+      </div>
+      <p class="muted">Pick the grid, then paste one link per panel. Panels start muted; on the wall, click 🔈 (or press the panel's number) to give that panel the sound.</p>
+      <form method="post" action="/admin/wall" class="stack" x-data="wallForm" data-wall="{{json .Data.Wall}}"
+            data-max-cols="{{.Data.WallMaxCols}}" data-max-rows="{{.Data.WallMaxRows}}">
+        <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+        <div class="row wall-grid-pick">
+          <label>Columns
+            <select name="cols" x-model.number="cols">
+              <template x-for="n in maxCols" :key="n"><option :value="n" x-text="n" :selected="n === cols"></option></template>
+            </select>
+          </label>
+          <label>Rows
+            <select name="rows" x-model.number="rows">
+              <template x-for="n in maxRows" :key="n"><option :value="n" x-text="n" :selected="n === rows"></option></template>
+            </select>
+          </label>
+          <p class="muted"><strong x-text="cols * rows"></strong> panels</p>
+          <div class="wall-mini" :style="`grid-template-columns: repeat(${cols}, 1fr)`" aria-hidden="true">
+            <template x-for="(p, i) in shown" :key="i"><span :class="p.url ? 'set' : ''" x-text="i + 1"></span></template>
+          </div>
+        </div>
+        <table class="table wall-panels">
+          <thead><tr><th>#</th><th>Title</th><th>Link</th><th>Type</th>
+            <th class="nowrap"><label class="check" title="Replay each video from the start when it ends"><input type="checkbox" :checked="allLoop" @change="setAllLoop($event.target.checked)"> Loop</label></th>
+            <th><span class="sr-only">Move</span></th></tr></thead>
+          <tbody>
+            <template x-for="(p, i) in shown" :key="i">
+              <tr>
+                <td class="num" x-text="i + 1"></td>
+                <td><input name="title" x-model="p.title" maxlength="80" placeholder="e.g. Business news"></td>
+                <td><input name="url" x-model="p.url" maxlength="2000" spellcheck="false" placeholder="YouTube, Twitch, Vimeo or any https link"></td>
+                <td class="muted small" x-text="label(p)"></td>
+                <td class="center">
+                  <input type="hidden" name="loop" :value="p.loop && loopable(p) ? '1' : ''">
+                  <input type="checkbox" x-model="p.loop" :disabled="!loopable(p)" :aria-label="`Loop panel ${i + 1}`"
+                         :title="loopable(p) ? 'Replay from the start when it ends' : 'Live streams, Twitch and web pages cannot loop'">
+                </td>
+                <td class="nowrap">
+                  <button type="button" class="btn small ghost" @click="move(i, -1)" :disabled="i === 0" aria-label="Move up">↑</button>
+                  <button type="button" class="btn small ghost" @click="move(i, 1)" :disabled="i === shown.length - 1" aria-label="Move down">↓</button>
+                  <button type="button" class="btn small ghost" @click="clear(i)" aria-label="Clear panel">✕</button>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+        <div class="row"><button class="btn primary" type="submit">Save wall</button></div>
+      </form>
+      <details class="muted small">
+        <summary>Which links work?</summary>
+        <ul>
+          <li><strong>YouTube:</strong> a video or live video link (<code>youtube.com/watch?v=…</code>, <code>youtu.be/…</code>, <code>youtube.com/live/…</code>), a playlist, or a channel (<code>youtube.com/channel/UC…</code> or <code>@handle</code>) to show its current live stream. <code>@handle</code> links need the YouTube API key in Credentials (1 quota unit each time you save). For 24/7 news, the live video's own link is the most reliable.</li>
+          <li><strong>Twitch:</strong> <code>twitch.tv/&lt;channel&gt;</code> or <code>twitch.tv/videos/&lt;id&gt;</code>.</li>
+          <li><strong>Vimeo:</strong> <code>vimeo.com/&lt;number&gt;</code> or a live event link.</li>
+          <li><strong>Loop:</strong> tick it to replay a panel's video from the start when it ends (YouTube videos and playlists, Vimeo). The whole playlist repeats for a playlist. Live streams, Twitch and web pages can't loop.</li>
+          <li><strong>Anything else:</strong> any https page, such as a stock chart widget. Many sites refuse to be shown inside another page; those panels stay blank, so use the site's “embed” or “widget” link where it has one.</li>
+        </ul>
+      </details>
+    </section>
+
+    <section class="stack" x-show="tab === 'credentials'" x-cloak>
+      <div class="card">
+        <h2>YouTube Data API key</h2>
+        <p class="checker-line">
+          {{if .Data.CheckerOK}}<span class="status status-ok">api-checker reachable</span>
+          {{else}}<span class="status status-fail">api-checker problem</span> <span class="small">{{.Data.CheckerError}}</span>{{end}}
+        </p>
+        {{with .Data.YouTubeKey}}
+        <p>Current key: <code>{{.Hint}}</code> · saved {{ts .CreatedAt}}
+          {{if index .Meta "tested_at"}} · last test:
+            {{if index .Meta "test_ok"}}<span class="status status-ok">OK</span>{{else}}<span class="status status-fail">failed</span> <span class="small">{{index .Meta "test_message"}}</span>{{end}}
+          {{end}}
+        </p>
+        <div class="row">
+          <form method="post" action="/admin/credentials/{{.ID}}/test"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button class="btn small" type="submit">Test key (1 unit)</button></form>
+          <form method="post" action="/admin/credentials/{{.ID}}/delete" x-data @submit="confirm('Delete the YouTube API key?') || $event.preventDefault()"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button class="btn small danger" type="submit">Delete key</button></form>
+        </div>
+        {{else}}
+        <p class="muted">No key yet. YouTube checks need one.</p>
+        {{end}}
+        <form method="post" action="/admin/credentials/youtube" class="stack narrow">
+          <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+          <label>{{if .Data.YouTubeKey}}Replace key{{else}}API key{{end}}
+            <input type="password" name="api_key" autocomplete="off" spellcheck="false" placeholder="AIza…" required>
+          </label>
+          <button class="btn primary" type="submit">Save &amp; test</button>
+        </form>
+        <p class="muted small">Encrypted at rest with AES-GCM and never shown again — only the last 4 characters. The key is sent to Google only from the internal api-checker, in a request header.</p>
+      </div>
+      <div class="card">
+        <h2>Quota today</h2>
+        <p><strong>{{num .Data.Quota.Used}}</strong> of {{num .Data.Quota.Limit}} units ({{.Data.Quota.Pct}}%) {{if .Data.Quota.Alarm}}<span class="status status-warn">over {{.Data.Quota.AlarmPct}}% alarm</span>{{end}}</p>
+        <div class="meter{{if .Data.Quota.Alarm}} meter-warn{{end}}"><span style="width: {{.Data.Quota.Pct}}%"></span></div>
+        <p class="muted small">Resets at midnight Pacific time. Costs: videos/channels/playlists 1 unit per call (50 items), channel-name search 100 units.</p>
+      </div>
+      <div class="card" id="meta-app">
+        <h2>Meta app (Facebook)</h2>
+        <p class="muted">Facebook checks go through your own Meta developer app: it lets GeoPulse ask Meta whether a public video, post or Page loads and embeds, and turns your login into Page tokens.</p>
+        {{with .Data.MetaApp}}
+        <p>App <code>{{index .Meta "app_id"}}</code>{{with index .Meta "app_name"}} · <strong>{{.}}</strong>{{end}} · secret <code>{{.Hint}}</code> · saved {{ts .CreatedAt}}
+          {{if index .Meta "tested_at"}} · last test:
+            {{if index .Meta "test_ok"}}<span class="status status-ok">OK</span>{{else}}<span class="status status-fail">failed</span> <span class="small">{{index .Meta "test_message"}}</span>{{end}}
+          {{end}}
+        </p>
+        <div class="row">
+          <form method="post" action="/admin/credentials/{{.ID}}/test"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button class="btn small" type="submit">Test app</button></form>
+          <form method="post" action="/admin/credentials/{{.ID}}/delete" x-data @submit="confirm('Delete the Meta app? Facebook API checks stop until you add it again.') || $event.preventDefault()"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button class="btn small danger" type="submit">Delete app</button></form>
+        </div>
+        {{else}}
+        <p class="muted">No Meta app yet.</p>
+        {{end}}
+        <form method="post" action="/admin/credentials/meta-app" class="stack narrow">
+          <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+          <label>App ID <input name="app_id" inputmode="numeric" pattern="[0-9]{5,25}" autocomplete="off" spellcheck="false" required></label>
+          <label>App Secret <input type="password" name="app_secret" pattern="[0-9a-fA-F]{32}" title="32 letters and digits" autocomplete="off" spellcheck="false" required></label>
+          <button class="btn primary" type="submit">{{if .Data.MetaApp}}Replace &amp; test{{else}}Save &amp; test{{end}}</button>
+        </form>
+        <details>
+          <summary>How to create the Meta app</summary>
+          <ol class="small">
+            <li>Go to <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener noreferrer">developers.facebook.com/apps</a> (log in with the Facebook account that manages your Page) and click <strong>Create app</strong>. Pick the <em>Other</em> use case and the <em>Business</em> type if asked; name it something like “GeoPulse”.</li>
+            <li>In the app, add the <strong>oEmbed Read</strong> feature (under <em>Add products</em> or <em>Use cases</em>). Public video, post and Page checks need it.</li>
+            <li>Open <strong>App settings → Basic</strong>, copy the <strong>App ID</strong>, click <em>Show</em> next to <strong>App secret</strong>, and paste both here.</li>
+          </ol>
+          <p class="muted small">Meta renames these screens now and then; the names above may differ slightly. The app can stay in development mode — it only reads your own Pages.</p>
+        </details>
+      </div>
+
+      <div class="card" id="facebook-pages">
+        <h2>Facebook Pages</h2>
+        <p class="muted">A Page token lets GeoPulse read your Page and its videos and reels: published or not, processing status, embedding. Read-only — GeoPulse never posts.</p>
+        {{if .Data.PageTokens}}
+        <table class="table">
+          <thead><tr><th>Page</th><th>Token</th><th>Expiry</th><th>Last test</th><th></th></tr></thead>
+          <tbody>
+          {{range .Data.PageTokens}}
+            <tr>
+              <td><strong>{{with index .Meta "page_name"}}{{.}}{{else}}Page{{end}}</strong><br><code class="small">{{.Label}}</code></td>
+              <td class="small"><code>{{.Hint}}</code><br><span class="muted">{{index .Meta "source"}}</span></td>
+              <td class="small">{{if expiresSoon .ExpiresAt}}<span class="status status-warn">{{expiry .ExpiresAt}}</span>{{else}}{{expiry .ExpiresAt}}{{end}}</td>
+              <td class="small">{{if index .Meta "tested_at"}}{{if index .Meta "test_ok"}}<span class="status status-ok">OK</span>{{else}}<span class="status status-fail">failed</span> {{index .Meta "test_message"}}{{end}}{{else}}—{{end}}</td>
+              <td class="row">
+                <form method="post" action="/admin/credentials/{{.ID}}/test"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button class="btn small" type="submit">Test token</button></form>
+                <form method="post" action="/admin/credentials/{{.ID}}/delete" x-data @submit="confirm('Delete this Page token?') || $event.preventDefault()"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button class="btn small danger" type="submit">Delete</button></form>
+              </td>
+            </tr>
+          {{end}}
+          </tbody>
+        </table>
+        {{else}}
+        <p class="muted">No Pages connected yet.{{if not .Data.MetaApp}} Add the Meta app above first.{{end}}</p>
+        {{end}}
+        <form method="post" action="/admin/credentials/facebook" class="stack narrow">
+          <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+          <label>User or Page access token
+            <input type="password" name="token" autocomplete="off" spellcheck="false" placeholder="EAA…" required {{if not .Data.MetaApp}}disabled{{end}}>
+          </label>
+          <button class="btn primary" type="submit" {{if not .Data.MetaApp}}disabled{{end}}>Connect Pages</button>
+        </form>
+        <details>
+          <summary>How to get the token</summary>
+          <ol class="small">
+            <li>Open the <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener noreferrer">Graph API Explorer</a> and choose your GeoPulse app under <em>Meta App</em>.</li>
+            <li>Under <em>Permissions</em>, add <code>pages_show_list</code> and <code>pages_read_engagement</code> (and <code>pages_read_user_content</code> if you want reels checked).</li>
+            <li>Click <strong>Generate Access Token</strong>, allow it, and tick your Page(s) when Facebook asks.</li>
+            <li>Copy the token and paste it here. GeoPulse swaps it for a Page token per Page that doesn't expire, saves those (encrypted), adds each Page as a target, and forgets the token you pasted.</li>
+          </ol>
+          <p class="muted small">The Page tokens stop working if you change your Facebook password or remove the app's access; “Test token” shows that, and the Page's checks will report it.</p>
+        </details>
+        <p class="muted small">Meta calls this hour: <strong>{{.Data.MetaCalls}}</strong> of {{.Data.MetaBudget}} (GeoPulse's own cap, under Meta's limits).</p>
+      </div>
+
+      <div class="card" id="twitch-app">
+        <h2>Twitch app</h2>
+        <p class="muted">Optional. With a Twitch app, GeoPulse asks Twitch's API whether a channel exists and is live, and whether a video or clip is still up. Without one, Twitch targets get reachability and render checks only.</p>
+        {{with .Data.TwitchApp}}
+        <p>Client ID <code>{{last4 (index .Meta "client_id")}}</code> · secret <code>{{.Hint}}</code> · saved {{ts .CreatedAt}}
+          {{if index .Meta "tested_at"}} · last test:
+            {{if index .Meta "test_ok"}}<span class="status status-ok">OK</span>{{else}}<span class="status status-fail">failed</span> <span class="small">{{index .Meta "test_message"}}</span>{{end}}
+          {{end}}
+        </p>
+        <div class="row">
+          <form method="post" action="/admin/credentials/{{.ID}}/test"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button class="btn small" type="submit">Test app</button></form>
+          <form method="post" action="/admin/credentials/{{.ID}}/delete" x-data @submit="confirm('Delete the Twitch app? Twitch API checks stop until you add it again.') || $event.preventDefault()"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button class="btn small danger" type="submit">Delete app</button></form>
+        </div>
+        {{else}}
+        <p class="muted">No Twitch app yet.</p>
+        {{end}}
+        <form method="post" action="/admin/credentials/twitch-app" class="stack narrow">
+          <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+          <label>Client ID <input name="client_id" pattern="[A-Za-z0-9]{10,64}" autocomplete="off" spellcheck="false" required></label>
+          <label>Client Secret <input type="password" name="client_secret" pattern="[A-Za-z0-9]{10,64}" autocomplete="off" spellcheck="false" required></label>
+          <button class="btn primary" type="submit">{{if .Data.TwitchApp}}Replace &amp; test{{else}}Save &amp; test{{end}}</button>
+        </form>
+        <details>
+          <summary>How to create the Twitch app</summary>
+          <ol class="small">
+            <li>Go to <a href="https://dev.twitch.tv/console/apps" target="_blank" rel="noopener noreferrer">dev.twitch.tv/console/apps</a> and log in with your Twitch account. Twitch asks you to turn on two-factor authentication first if it's off.</li>
+            <li>Click <strong>Register Your Application</strong>. Name it something like “GeoPulse checks”, set the OAuth Redirect URL to <code>http://localhost</code>, pick the category <em>Analytics Tool</em>, and keep the client type <em>Confidential</em>.</li>
+            <li>Open the app with <strong>Manage</strong>, copy the <strong>Client ID</strong>, click <strong>New Secret</strong>, and paste both here.</li>
+          </ol>
+          <p class="muted small">GeoPulse only uses an app token (no Twitch login) to read public channel, stream, video and clip data.</p>
+        </details>
+      </div>
+      <div class="card">
+        <h2>TikTok, Vimeo, X and Instagram</h2>
+        <p class="muted">No keys needed for TikTok, Vimeo and X: their public oEmbed endpoints say whether a link is public and embeddable. Instagram's oEmbed goes through the Meta app above (it needs the <em>oEmbed Read</em> feature). Profiles on X, Instagram and Vimeo have no public API check; reachability and render cover them.</p>
+      </div>
+    </section>
+
+    <section class="stack" x-show="tab === 'agents'" x-cloak>
+      <div class="card">
+        <h2>Region agents</h2>
+        {{if not .Data.AgentSecret}}<p class="flash err">GEOPULSE_AGENT_SECRET is not set in .env (32+ characters). Run <code>.\scripts\dev.ps1 init</code>, restart, and give agents the same value.</p>{{end}}
+        <p class="muted">Agents load each target once from their location: a reachability GET and/or a page render with all media blocked. Local agents are pinged every 60 s; agents that sleep when idle (Fly Machines) are never woken by pings and show as “sleeping”.</p>
+        <table class="table agents">
+          <thead><tr><th>Agent</th><th>Region</th><th>Location / IP</th><th>Status</th><th>Can</th><th>Version</th><th>Last seen</th><th></th></tr></thead>
+          <tbody>
+          {{range .Data.Agents}}
+            <tr>
+              <td><strong>{{.Name}}</strong><br><code class="small">{{.BaseURL}}</code>{{with .RouteRegion}}<br><span class="small muted">routed to Fly region <code>{{.}}</code></span>{{end}}</td>
+              <td>{{if .Region}}<code>{{.Region}}</code>{{else}}<span class="muted">—</span>{{end}}{{if and (hasPrefix .Region "local-") (not .RouteRegion)}}<br><span class="small muted">follows this PC's location (VPN)</span>{{end}}</td>
+              <td>{{if .City}}{{.City}}, {{end}}{{.Country}}<br><code class="small">{{dash .PublicIP}}</code></td>
+              <td><span class="status status-{{if eq .Status "online"}}ok{{else if eq .Status "sleeping"}}skipped{{else if eq .Status "down"}}fail{{else}}none{{end}}">{{.Status}}</span>{{if not .Enabled}} <span class="pill">disabled</span>{{end}}
+                {{with .LastError}}<br><span class="small muted">{{.}}</span>{{end}}</td>
+              <td class="small">reachability{{if .Render}}, render{{end}}{{if .AllowHeaded}}, visible browser{{end}}</td>
+              <td class="small">{{dash .Version}}</td>
+              <td class="small">{{with .LastSeenAt}}{{ts .}}{{else}}never{{end}}</td>
+              <td class="nowrap">
+                <details class="agent-edit">
+                  <summary class="btn small">Edit</summary>
+                  <form method="post" action="/admin/agents/{{.ID}}" class="stack">
+                    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+                    <label>Name <input name="name" value="{{.Name}}" maxlength="80" required></label>
+                    <label class="chip"><input type="checkbox" name="enabled" {{if .Enabled}}checked{{end}}> Enabled</label>
+                    <label class="chip"><input type="checkbox" name="auto_sleep" {{if .AutoSleep}}checked{{end}}> Sleeps when idle (don't ping)</label>
+                    <button class="btn small primary" type="submit">Save</button>
+                  </form>
+                </details>
+                {{if and (hasPrefix .Region "local") (not .AutoSleep)}}<form method="post" action="/admin/agents/{{.ID}}/locate" class="inline"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button class="btn small" type="submit" title="Look up the public IP's country now (after switching your VPN)">Detect location</button></form>{{end}}
+                <form method="post" action="/admin/agents/{{.ID}}/ping" class="inline"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button class="btn small" type="submit" title="{{if .AutoSleep}}This wakes a sleeping agent{{else}}Ask for health now{{end}}">Ping</button></form>
+                <form method="post" action="/admin/agents/{{.ID}}/delete" class="inline" x-data @submit="confirm('Remove this agent? Its past results are kept.') || $event.preventDefault()"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button class="btn small danger" type="submit">Remove</button></form>
+              </td>
+            </tr>
+          {{else}}
+            <tr><td colspan="8" class="muted">No agents yet. Start the local agent (<code>.\scripts\dev.ps1 agent</code>, or <code>dev</code> with Docker), or add one below.</td></tr>
+          {{end}}
+          </tbody>
+        </table>
+      </div>
+      <div class="card" id="vpn">
+        <h2>Test from another country with a VPN</h2>
+        <p class="muted">The local agent runs on this PC, so it checks from wherever your internet connection appears to be. Switch your VPN app to another country and the agent follows: its region becomes <code>local-</code> plus the country code (for example <code>local-de</code> for Germany), and every check it runs is filed under that country.</p>
+        <ol class="small stack">
+          <li>Install a VPN app that lets you choose the country (Proton VPN, Mullvad, NordVPN and others; free plans often don't let you pick). Connect it to the country you want.</li>
+          <li>Click <strong>Detect location</strong> on the local agent above (or wait up to 2 minutes). Its region and location change to the VPN country.</li>
+          <li>On <a href="/run">Run</a>, pick that <code>local-…</code> region and tick Reachability or Page render.</li>
+          <li>Switch country and repeat. Each country keeps its own history and its own re-check timer.</li>
+        </ol>
+        <p class="muted small">GeoPulse doesn't start or switch the VPN itself — you do that in the VPN app. If the country changes while a run is queued, those tasks are refused instead of being filed under the wrong country; run them again. The wall and your own browser also appear in the VPN country while it's on.</p>
+      </div>
+      <div class="card">
+        <h2>Add an agent</h2>
+        <form method="post" action="/admin/agents" class="stack narrow">
+          <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+          <label>Base URL <input name="base_url" required placeholder="https://geopulse-agents.fly.dev or http://127.0.0.1:8081" spellcheck="false"></label>
+          <label>Name <input name="name" maxlength="80" placeholder="e.g. London"></label>
+          <label class="chip"><input type="checkbox" name="auto_sleep"> Sleeps when idle — don't ping (set automatically for *.fly.dev)</label>
+          <button class="btn primary" type="submit">Add &amp; ping</button>
+        </form>
+        <p class="muted small">The agent must run with the same <code>GEOPULSE_AGENT_SECRET</code>. Its region, location and public IP come from its first health answer. For Fly.io use the form below instead: one app serves every region from the same address.</p>
+      </div>
+      <div class="card" x-data="{ app: 'geopulse-agents', regions: [{{range .Data.FlyRegions}}{{if .Default}}'{{.Code}}',{{end}}{{end}}] }">
+        <h2>Fly.io agents</h2>
+        <p class="muted">One Fly app runs a small Machine in each region you pick. Machines stop when idle and start when a check needs them, so you pay for seconds of use. GeoPulse sends each check to its region with the <code>Fly-Prefer-Region</code> header and refuses an answer from any other region.</p>
+        <details class="fly-deploy">
+          <summary><strong>Deploy instructions</strong></summary>
+          <ol class="stack small">
+            <li>One-time: create a Fly.io account (fly.io, a card is required), then install flyctl and sign in, each in PowerShell:
+              <pre><code>iwr https://fly.io/install.ps1 -useb | iex</code></pre>
+              <pre><code>fly auth login</code></pre></li>
+            <li>From the GeoPulse folder, deploy the agent. It creates the app, sets <code>GEOPULSE_AGENT_SECRET</code> from your <code>.env</code>, builds on Fly's servers (no Docker needed) and puts one Machine in each region:
+              <pre><code x-text="`.\\scripts\\fly-deploy.ps1 -App ${app} -Regions ${regions.join(',')}`"></code></pre>
+              Pick the app name and regions in the form below first; the command updates. App names are global on Fly, so add something of your own if the default is taken.</li>
+            <li>Then choose <strong>Add Fly agents</strong> below with the same app name and regions.</li>
+            <li>To change regions later, run the script again with the new list, then add the new regions here and remove the old ones above.</li>
+          </ol>
+        </details>
+        <form method="post" action="/admin/agents/fly" class="stack">
+          <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+          <label class="narrow">Fly app name <input name="app" x-model="app" required pattern="[a-z0-9][a-z0-9\-]{1,61}[a-z0-9]" spellcheck="false" placeholder="geopulse-agents"></label>
+          <fieldset class="fly-regions">
+            <legend>Regions</legend>
+            {{range .Data.FlyRegions}}
+            <label class="chip"><input type="checkbox" name="region" value="{{.Code}}" x-model="regions"> <code>{{.Code}}</code> {{.Label}}</label>
+            {{end}}
+          </fieldset>
+          <div class="row"><button class="btn primary" type="submit" :disabled="regions.length === 0">Add Fly agents</button>
+            <span class="muted small">Each new agent is pinged once (that starts its Machine for a few seconds), then left asleep.</span></div>
+        </form>
+      </div>
+    </section>
+
+    <section class="card" x-show="tab === 'limits'" x-cloak>
+      <h2>Limits</h2>
+      <form method="post" action="/admin/limits" class="stack narrow">
+        <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+        <label>Minimum re-check interval (minutes)
+          <input type="number" name="min_recheck_minutes" min="{{.Data.FloorRecheck}}" max="1440" value="{{.Data.Limits.MinRecheckMinutes}}" required>
+          <span class="muted small">Per target, region and check type. The server never allows less than {{.Data.FloorRecheck}} minutes.</span>
+        </label>
+        <label>Channel sweep size (latest videos)
+          <input type="number" name="sweep_count" min="1" max="200" value="{{.Data.Limits.SweepCount}}" required>
+        </label>
+        <label>YouTube daily quota (units)
+          <input type="number" name="youtube_quota_daily" min="100" max="10000000" value="{{.Data.Limits.YouTubeQuotaDaily}}" required>
+          <span class="muted small">Google's default is 10,000. Raise it only if Google granted you more.</span>
+        </label>
+        <label>Quota alarm (%)
+          <input type="number" name="quota_alarm_pct" min="1" max="100" value="{{.Data.Limits.QuotaAlarmPct}}" required>
+        </label>
+        <label>Worker concurrency
+          <input type="number" name="concurrency" min="1" max="{{.Data.MaxConcurrency}}" value="{{.Data.Limits.Concurrency}}" required>
+          <span class="muted small">How many tasks run at once across all runs (1–{{.Data.MaxConcurrency}}).</span>
+        </label>
+        <fieldset class="stack">
+          <legend>Rate limits (calls per minute)</legend>
+          <label>YouTube API <input type="number" name="rate_youtube" min="1" max="600" value="{{.Data.Limits.RateYouTube}}" required></label>
+          <label>Facebook / Meta <input type="number" name="rate_facebook" min="1" max="600" value="{{.Data.Limits.RateFacebook}}" required></label>
+          <label>Other platforms <input type="number" name="rate_other" min="1" max="600" value="{{.Data.Limits.RateOther}}" required></label>
+          <span class="muted small">Token buckets per platform: short bursts of about 10 seconds' worth are allowed, then calls are spaced out. A video batch (up to 50 videos) counts as 1 call, a channel sweep as 3.</span>
+        </fieldset>
+        <button class="btn primary" type="submit">Save limits</button>
+      </form>
+    </section>
+
+    <section class="stack" x-show="tab === 'schedules'" x-cloak>
+      <div class="card">
+        <h2>Schedules</h2>
+        <p class="muted">Each schedule starts a run on the queue at the times you pick, the same as pressing Run. The re-check limit still applies: a target checked less than {{.Data.Limits.MinRecheckMinutes}} minutes ago is skipped, and a schedule can't run more often than that. If its previous run is still going, the next one is skipped.</p>
+        <datalist id="schedule-tags">{{range .Data.Tags}}<option value="{{.}}"></option>{{end}}</datalist>
+        <table class="table schedules">
+          <thead><tr><th>Schedule</th><th>Checks</th><th>When</th><th>Next run</th><th>Last run</th><th></th></tr></thead>
+          <tbody>
+          {{range .Data.Schedules}}
+            <tr>
+              <td><strong>{{.Name}}</strong>{{if not .Enabled}} <span class="pill">paused</span>{{end}}<br><span class="small muted">{{.What}}</span></td>
+              <td class="small">{{.Types}}</td>
+              <td class="small">{{.When}}{{if ne .When .Cron}}<br><code>{{.Cron}}</code>{{end}}</td>
+              <td class="small">{{if and .Enabled .NextRunAt}}{{ts (deref .NextRunAt)}}{{else}}—{{end}}</td>
+              <td class="small">{{with .LastRunAt}}{{ts (deref .)}}{{else}}never{{end}}
+                {{with .LastJob}}<br><a href="/run?job={{.ID}}">Run #{{.ID}}</a> <span class="muted">{{.Status}}</span>{{end}}
+                {{with .LastNote}}<br><span class="muted">{{.}}</span>{{end}}</td>
+              <td class="nowrap">
+                <details class="agent-edit">
+                  <summary class="btn small">Edit</summary>
+                  <form method="post" action="/admin/schedules" class="stack">
+                    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+                    <input type="hidden" name="id" value="{{.ID}}">
+                    {{template "schedule-fields" (dict "S" . "D" $.Data)}}
+                    <button class="btn small primary" type="submit">Save</button>
+                  </form>
+                </details>
+                <form method="post" action="/admin/schedules/{{.ID}}/run" class="inline"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button class="btn small" type="submit">Run now</button></form>
+                <form method="post" action="/admin/schedules/{{.ID}}/toggle" class="inline"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button class="btn small" type="submit">{{if .Enabled}}Pause{{else}}Resume{{end}}</button></form>
+                <form method="post" action="/admin/schedules/{{.ID}}/delete" class="inline" x-data @submit="confirm('Delete this schedule? Its past runs and results are kept.') || $event.preventDefault()"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button class="btn small danger" type="submit">Delete</button></form>
+              </td>
+            </tr>
+          {{else}}
+            <tr><td colspan="6" class="muted">No schedules yet. Add one below, or pick targets on <a href="/run">Run</a> and choose Save as schedule.</td></tr>
+          {{end}}
+          </tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h2>New schedule</h2>
+        <form method="post" action="/admin/schedules" class="stack narrow">
+          <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+          {{template "schedule-fields" (dict "S" nil "D" .Data)}}
+          <button class="btn primary" type="submit">Add schedule</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="stack" x-show="tab === 'alerts'" x-cloak>
+      {{$a := .Data.Alerts}}
+      <form method="post" action="/admin/alerts" class="stack">
+        <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+        <div class="card stack">
+          <h2>Alert channels</h2>
+          <p class="muted">Set up any of these. One message per channel lists everything that changed in that minute. Saved passwords and webhook addresses are encrypted and never shown again; leave a box blank to keep what's saved.</p>
+          <fieldset class="stack narrow">
+            <legend>Email (SMTP) {{if $a.EmailOn}}<span class="status status-ok">set up</span>{{end}}</legend>
+            <div class="row">
+              <label class="grow">Server <input name="smtp_host" value="{{$a.SMTPHost}}" placeholder="smtp.gmail.com" autocomplete="off"></label>
+              <label>Port <input type="number" name="smtp_port" value="{{$a.SMTPPort}}" min="1" max="65535" class="w-6"></label>
+            </div>
+            <label>Username <input name="smtp_user" value="{{$a.SMTPUser}}" autocomplete="off"></label>
+            <label>Password or app password
+              <input type="password" name="smtp_password" autocomplete="new-password" placeholder="{{if $a.HasSMTPPassword}}saved (leave blank to keep){{end}}">
+              <span class="muted small">Gmail: turn on 2-step verification, then create an app password at myaccount.google.com/apppasswords. Port 587 (STARTTLS) or 465 (TLS).</span>
+            </label>
+            <label>From <input name="smtp_from" value="{{$a.SMTPFrom}}" placeholder="GeoView &lt;you@example.com&gt;"></label>
+            <label>To <input name="smtp_to" value="{{$a.SMTPTo}}" placeholder="you@example.com, team@example.com"></label>
+            {{if $a.EmailOn}}<label class="check small"><input type="checkbox" name="smtp_clear"> Remove email settings</label>{{end}}
+          </fieldset>
+          <fieldset class="stack narrow">
+            <legend>Discord {{if $a.DiscordHint}}<span class="status status-ok">set up ({{$a.DiscordHint}})</span>{{end}}</legend>
+            <label>Webhook URL <input type="password" name="discord_url" autocomplete="off" placeholder="{{if $a.DiscordHint}}saved (leave blank to keep){{else}}https://discord.com/api/webhooks/…{{end}}">
+              <span class="muted small">Discord channel → Edit channel → Integrations → Webhooks → New webhook → Copy webhook URL.</span></label>
+            {{if $a.DiscordHint}}<label class="check small"><input type="checkbox" name="discord_clear"> Remove Discord webhook</label>{{end}}
+          </fieldset>
+          <fieldset class="stack narrow">
+            <legend>Slack {{if $a.SlackHint}}<span class="status status-ok">set up ({{$a.SlackHint}})</span>{{end}}</legend>
+            <label>Webhook URL <input type="password" name="slack_url" autocomplete="off" placeholder="{{if $a.SlackHint}}saved (leave blank to keep){{else}}https://hooks.slack.com/services/…{{end}}">
+              <span class="muted small">api.slack.com/apps → Create app → Incoming Webhooks → Add new webhook to workspace.</span></label>
+            {{if $a.SlackHint}}<label class="check small"><input type="checkbox" name="slack_clear"> Remove Slack webhook</label>{{end}}
+          </fieldset>
+          <label class="narrow">GeoView address for links in messages
+            <input name="base_url" value="{{$a.BaseURL}}" placeholder="http://localhost:8080">
+          </label>
+        </div>
+        <div class="card stack">
+          <h2>Alert rules</h2>
+          <p class="muted">An alert is sent when a problem starts, not on every check. Problems that already existed when alerts were first switched on are recorded quietly.</p>
+          <div class="stack">
+            {{range $a.Rules}}
+            <label class="check"><input type="checkbox" name="{{.Field}}" {{if .On}}checked{{end}}> {{.Label}}{{with .Hint}} <span class="muted small">· {{.}}</span>{{end}}</label>
+            {{end}}
+          </div>
+          <label class="narrow">N for “render failed” (regions) <input type="number" name="render_regions" min="1" max="50" value="{{$a.RenderRegions}}"></label>
+          <label class="check"><input type="checkbox" name="send_clears" {{if $a.SendClears}}checked{{end}}> Also send a message when a problem clears</label>
+          <div><button class="btn primary" type="submit">Save alert settings</button></div>
+        </div>
+      </form>
+      <div class="card">
+        <div class="row spread">
+          <h2>Recent alerts</h2>
+          <div class="row">
+            {{if $a.EmailOn}}<form method="post" action="/admin/alerts/test/email" class="inline"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button class="btn small" type="submit">Test email</button></form>{{end}}
+            {{if $a.DiscordHint}}<form method="post" action="/admin/alerts/test/discord" class="inline"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button class="btn small" type="submit">Test Discord</button></form>{{end}}
+            {{if $a.SlackHint}}<form method="post" action="/admin/alerts/test/slack" class="inline"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button class="btn small" type="submit">Test Slack</button></form>{{end}}
+          </div>
+        </div>
+        <table class="table">
+          <thead><tr><th>When</th><th>Alert</th><th>Target</th><th>Channel</th><th>Delivery</th></tr></thead>
+          <tbody>
+          {{range $a.Log}}
+            <tr>
+              <td class="small nowrap">{{ts .SentAt}}</td>
+              <td class="small">{{if eq .Kind "clear"}}<span class="status status-ok">cleared</span>{{else if eq .Kind "test"}}<span class="status status-none">test</span>{{else}}<span class="status status-fail">new</span>{{end}} {{.RuleLabel}}{{if and .Text (ne .Kind "clear") (ne .Kind "test")}}<br><span class="muted">{{.Text}}</span>{{end}}</td>
+              <td class="small">{{if .TargetID}}<a href="/targets/{{deref .TargetID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</td>
+              <td class="small">{{if .Channel}}{{.Channel}}{{else}}—{{end}}</td>
+              <td class="small">{{if eq .Status "sent"}}<span class="status status-ok">sent</span>{{else if eq .Status "not_sent"}}<span class="status status-skipped">not sent</span>{{else}}<span class="status status-fail">failed</span>{{end}}{{with .Error}}<br><span class="muted">{{.}}</span>{{end}}</td>
+            </tr>
+          {{else}}
+            <tr><td colspan="5" class="muted">No alerts yet.</td></tr>
+          {{end}}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" x-show="tab === 'data'" x-cloak>
+      <h2>Data {{template "phase" 10}}</h2>
+      <p class="muted">Retention for results and screenshots, JSON/CSV export and database backup download.</p>
+    </section>
+
+    <section x-show="tab === 'users'" class="stack">
+      <div class="card">
+        <h2>Change your password</h2>
+        <form method="post" action="/admin/password" class="stack narrow">
+          <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+          <label>Current password <input type="password" name="current" autocomplete="current-password" required></label>
+          <label>New password <input type="password" name="new" autocomplete="new-password" minlength="10" required title="At least 10 characters, with a number and a special character"></label>
+          <label>Confirm new password <input type="password" name="confirm" autocomplete="new-password" minlength="10" required title="At least 10 characters, with a number and a special character"></label>
+          <p class="muted small">At least 10 characters, with at least one number and one special character (like ! @ # - _).</p>
+          <button class="btn primary" type="submit">Change password</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Read-only viewer account</h2>
+        <p class="muted">Optional. The viewer can see the dashboard and targets but not Admin.</p>
+        <form method="post" action="/admin/viewer" class="stack narrow">
+          <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+          <label>Username <input name="username" autocomplete="off" required value="{{with .Data.Viewer}}{{.Username}}{{end}}"></label>
+          <label>{{if .Data.Viewer}}New password{{else}}Password{{end}} <input type="password" name="password" autocomplete="new-password" minlength="10" required title="At least 10 characters, with a number and a special character"></label>
+          <button class="btn primary" type="submit">{{if .Data.Viewer}}Update viewer{{else}}Create viewer{{end}}</button>
+        </form>
+        {{if .Data.Viewer}}
+        <form method="post" action="/admin/viewer/delete" class="row" x-data @submit="confirm('Remove the viewer account?') || $event.preventDefault()">
+          <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+          <button class="btn danger small" type="submit">Remove viewer</button>
+        </form>
+        {{end}}
+      </div>
+
+      <div class="card">
+        <h2>Accounts</h2>
+        <table class="table">
+          <thead><tr><th>Username</th><th>Role</th><th>Created</th></tr></thead>
+          <tbody>
+          {{range .Data.Users}}<tr><td>{{.Username}}</td><td>{{.Role}}</td><td>{{ts .CreatedAt}}</td></tr>{{end}}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" x-show="tab === 'audit'" x-cloak>
+      <h2>Audit log</h2>
+      <table class="table">
+        <thead><tr><th>When</th><th>User</th><th>Action</th><th>Details</th></tr></thead>
+        <tbody>
+        {{range .Data.Audit}}
+          <tr><td>{{ts .CreatedAt}}</td><td>{{if .Username}}{{.Username}}{{else}}—{{end}}</td><td><code>{{.Action}}</code></td><td><code class="small">{{.Details}}</code></td></tr>
+        {{else}}
+          <tr><td colspan="4" class="muted">No entries yet.</td></tr>
+        {{end}}
+        </tbody>
+      </table>
+    </section>
+  </div>
+</div>
+{{end}}

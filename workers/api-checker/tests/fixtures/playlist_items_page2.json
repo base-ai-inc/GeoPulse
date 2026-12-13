@@ -1,0 +1,6 @@
+{
+  "kind": "youtube#playlistItemListResponse",
+  "items": [
+    {"contentDetails": {"videoId": "AAAAAAAAAA3"}}
+  ]
+}

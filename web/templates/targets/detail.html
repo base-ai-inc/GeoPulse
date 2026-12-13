@@ -1,0 +1,259 @@
+{{define "content"}}
+{{$t := .Data.Target}}{{$d := .Data.Details}}{{$admin := .User.IsAdmin}}
+<div class="page-head detail-head">
+  {{with .Data.Meta}}{{with index . "thumbnail"}}<img class="thumb" src="{{.}}" alt="" referrerpolicy="no-referrer">{{end}}{{end}}
+  <div>
+    <p class="muted small"><a href="/targets">← Targets</a> · <span class="badge badge-{{$t.Platform}}">{{.Data.Label}}</span>{{if not $t.Enabled}} · <span class="pill">disabled</span>{{end}}</p>
+    <h1>{{$t.DisplayName}}</h1>
+    <p class="muted small"><a href="{{$t.URL}}" target="_blank" rel="noopener noreferrer">{{$t.URL}}</a> · ID <code>{{$t.ExternalID}}</code>{{with $t.Tags}} · tags: {{.}}{{end}}</p>
+  </div>
+</div>
+
+<section class="card">
+  <div class="card-head">
+    <h2>Latest API check</h2>
+    {{if $admin}}
+    <form method="post" action="/targets/{{$t.ID}}/check">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <button class="btn small primary" type="submit">Check now</button>
+    </form>
+    {{end}}
+  </div>
+  {{with .Data.Latest}}
+    <p class="status-line">{{template "status-pill" .Status}} <span>{{.Summary}}</span></p>
+    <p class="muted small">Checked {{ts .CreatedAt}}{{with .LatencyMS}} · {{.}} ms{{end}}</p>
+    {{if $d.Issues}}
+    <ul class="issues">{{range $d.Issues}}<li class="sev-{{.Severity}}">{{.Text}}</li>{{end}}</ul>
+    {{end}}
+  {{else}}
+    <p class="muted">Not checked yet.{{if $admin}} Use “Check now”.{{end}}</p>
+  {{end}}
+</section>
+
+<section class="card">
+  <h2>Regions</h2>
+  {{if .Data.Regional}}
+  <table class="table regional">
+    <thead><tr><th>Region</th><th>Check</th><th>Status</th><th>HTTP</th><th>Time</th><th>Details</th><th>Screenshot</th></tr></thead>
+    <tbody>
+    {{range .Data.Regional}}
+      <tr>
+        <td><code>{{.Region}}</code>{{if .Country}} <span class="small">{{with .City}}{{.}}, {{end}}{{.Country}}</span>{{end}}<br><span class="small muted">{{.AgentName}}{{with .PublicIP}} · {{.}}{{end}}</span></td>
+        <td>{{.CheckType}}</td>
+        <td>{{template "status-pill" .Status}}</td>
+        <td>{{with .HTTPCode}}{{.}}{{else}}—{{end}}</td>
+        <td class="small">{{with .LatencyMS}}{{.}} ms{{end}}<br><span class="muted">{{ts .CreatedAt}}</span></td>
+        <td class="small">{{.Summary}}
+          {{if eq .CheckType "render"}}<br><span class="muted">{{.BlockedMedia}} media requests blocked{{if .ConsoleErrors}} · {{.ConsoleErrors}} console errors{{end}}{{if .Headed}} · visible window{{end}}</span>{{end}}
+          {{if .Consent}}<br><span class="muted">cookie-consent wall shown</span>{{end}}</td>
+        <td>{{if .ScreenshotPath}}<a href="/screenshots/{{.ID}}" target="_blank" rel="noopener"><img class="shot" src="/screenshots/{{.ID}}" alt="Screenshot from {{.Region}}" loading="lazy"></a>{{else}}—{{end}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="muted">No regional checks yet. On <a href="/run">Run</a>, tick Reachability or Page render.</p>
+  {{end}}
+</section>
+
+{{with $d.Video}}{{if .Found}}
+<section class="card">
+  <h2>Video status</h2>
+  <dl class="kv">
+    <dt>Privacy</dt><dd>{{dash .PrivacyStatus}}</dd>
+    <dt>Upload status</dt><dd>{{dash .UploadStatus}}{{with .FailureReason}} ({{.}}){{end}}{{with .RejectionReason}} ({{.}}){{end}}</dd>
+    <dt>Embeddable</dt><dd>{{yesno .Embeddable}}</dd>
+    <dt>Made for kids</dt><dd>{{yesno .MadeForKids}}</dd>
+    <dt>Age restriction</dt><dd>{{if eq .YTRating "ytAgeRestricted"}}age-restricted (viewers must sign in, 18+){{else}}none{{end}}</dd>
+    <dt>Live</dt><dd>{{dash .LiveBroadcastContent}}</dd>
+    <dt>Published</dt><dd>{{day .PublishedAt}}</dd>
+    <dt>Duration</dt><dd>{{dash .Duration}}</dd>
+    <dt>Channel</dt><dd>{{if .ChannelID}}<a href="https://www.youtube.com/channel/{{.ChannelID}}" target="_blank" rel="noopener noreferrer">{{.ChannelTitle}}</a>{{else}}—{{end}}</dd>
+    {{with .Stats}}<dt>Counts (snapshot)</dt><dd>{{num .Views}} views · {{num .Likes}} likes · {{num .Comments}} comments <span class="muted small">(read-only)</span></dd>{{end}}
+  </dl>
+</section>
+{{end}}{{end}}
+
+{{if .Data.Geo}}
+<section class="card" x-data="{ q: '', showAll: false }">
+  <div class="card-head">
+    <h2>Geo availability</h2>
+    <span class="muted">Available in <strong>{{.Data.Available}}</strong> of {{len .Data.Geo}} countries</span>
+  </div>
+  {{if .Data.Blocked}}
+    <p class="muted small">Blocked in:</p>
+    <div class="chips">{{range .Data.Blocked}}<span class="chip chip-blocked" title="{{.Name}}">{{.Code}} · {{.Name}}</span>{{end}}</div>
+  {{else}}
+    <p>No region restrictions — available everywhere YouTube is.</p>
+  {{end}}
+  <details class="geo-table">
+    <summary>Full country table</summary>
+    <input type="search" placeholder="Filter countries…" x-model="q" class="small" aria-label="Filter countries">
+    <table class="table compact">
+      <thead><tr><th>Code</th><th>Country</th><th>Status</th></tr></thead>
+      <tbody>
+        {{range .Data.Geo}}
+        <tr data-k="{{.Code}} {{.Name}}" x-show="!q || $el.dataset.k.toLowerCase().includes(q.toLowerCase())">
+          <td>{{.Code}}</td><td>{{.Name}}</td><td>{{if .Available}}<span class="status status-ok">available</span>{{else}}<span class="status status-fail">blocked</span>{{end}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </details>
+  <p class="muted small">From the video's regionRestriction (no network calls). The world map arrives in phase 7.</p>
+</section>
+{{end}}
+
+{{with $d.Channel}}{{if .Found}}
+<section class="card">
+  <h2>Channel</h2>
+  <dl class="kv">
+    <dt>Handle</dt><dd>{{dash .Handle}}</dd>
+    <dt>Privacy</dt><dd>{{dash .PrivacyStatus}}</dd>
+    <dt>Made for kids</dt><dd>{{yesno .MadeForKids}}</dd>
+    <dt>Counts (snapshot)</dt><dd>{{num .SubscriberCount}} subscribers · {{num .VideoCount}} videos · {{num .ViewCount}} views</dd>
+  </dl>
+</section>
+{{end}}{{end}}
+
+{{with $d.FBPage}}{{if .Found}}
+<section class="card">
+  <h2>Facebook Page</h2>
+  <dl class="kv">
+    <dt>Name</dt><dd>{{if .Link}}<a href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{.Name}}</a>{{else}}{{.Name}}{{end}}</dd>
+    <dt>Page ID</dt><dd><code>{{.ID}}</code></dd>
+    <dt>Published</dt><dd>{{yesno .IsPublished}}</dd>
+    <dt>Counts (snapshot)</dt><dd>{{num .FanCount}} likes · {{num .FollowersCount}} followers <span class="muted small">(read-only)</span></dd>
+  </dl>
+  {{with $d.ReelsError}}<p class="muted small">Reels weren't checked: {{.}}</p>{{end}}
+</section>
+{{end}}{{end}}
+
+{{with $d.FBVideo}}{{if .Found}}
+<section class="card">
+  <h2>Facebook video status</h2>
+  <dl class="kv">
+    <dt>Status</dt><dd>{{dash .VideoStatus}}</dd>
+    <dt>Upload / processing / publishing</dt><dd>{{dash .UploadingPhase}} / {{dash .ProcessingPhase}} / {{dash .PublishingPhase}}</dd>
+    <dt>Published</dt><dd>{{yesno .Published}}</dd>
+    <dt>Embeddable</dt><dd>{{yesno .Embeddable}}</dd>
+    <dt>Created</dt><dd>{{day .CreatedTime}}</dd>
+    {{with .PermalinkURL}}<dt>Link</dt><dd><a href="{{.}}" target="_blank" rel="noopener noreferrer">{{.}}</a></dd>{{end}}
+  </dl>
+</section>
+{{end}}{{end}}
+
+{{with $d.OEmbed}}
+<section class="card">
+  <h2>Public embed ({{if eq $t.Platform "facebook" "instagram"}}Meta{{else}}{{$.Data.PlatformName}}{{end}} oEmbed)</h2>
+  {{if .Found}}
+  <p><span class="status status-ok">loads publicly</span>{{with .AuthorName}} · by {{.}}{{end}}{{with .Type}} · {{.}}{{end}}</p>
+  {{with .Title}}<p class="small">{{.}}</p>{{end}}
+  {{with .ResolvedURL}}<p class="muted small">Short link leads to <a href="{{.}}" target="_blank" rel="noopener noreferrer">{{.}}</a></p>{{end}}
+  {{else}}
+  <p><span class="status status-fail">not available</span> <span class="small">{{with .Message}}{{.}}{{else}}{{with .Code}}HTTP {{.}}{{end}}{{end}}</span></p>
+  <p class="muted small">The platform's embed service couldn't load it for an anonymous visitor. Usual causes: deleted, private or protected, age- or country-restricted, or embedding turned off.</p>
+  {{end}}
+</section>
+{{end}}
+
+{{with $d.TwitchChannel}}
+<section class="card">
+  <h2>Twitch channel</h2>
+  {{if .Found}}
+  <dl class="kv">
+    <dt>Name</dt><dd>{{.DisplayName}} <code class="small">{{.Login}}</code></dd>
+    <dt>Status</dt><dd>{{if .Live}}<span class="status status-ok">live</span> {{.StreamTitle}}{{with .GameName}} · {{.}}{{end}}{{else}}offline{{end}}</dd>
+    {{if .Live}}<dt>Viewers (snapshot)</dt><dd>{{num .ViewerCount}} <span class="muted small">(read-only)</span></dd>{{end}}
+    <dt>Broadcaster type</dt><dd>{{dash .BroadcasterType}}</dd>
+  </dl>
+  {{else}}
+  <p><span class="status status-fail">not found</span> <span class="small">renamed, suspended or deleted</span></p>
+  {{end}}
+</section>
+{{end}}
+
+{{with $d.TwitchVideo}}{{if .Found}}
+<section class="card">
+  <h2>Twitch video</h2>
+  <dl class="kv">
+    <dt>Channel</dt><dd>{{.UserName}}</dd>
+    <dt>Visibility</dt><dd>{{dash .Viewable}}</dd>
+    <dt>Type</dt><dd>{{dash .Type}}</dd>
+    <dt>Length</dt><dd>{{dash .Duration}}</dd>
+    <dt>Created</dt><dd>{{day .CreatedAt}}</dd>
+    <dt>Views (snapshot)</dt><dd>{{num .ViewCount}} <span class="muted small">(read-only)</span></dd>
+  </dl>
+</section>
+{{end}}{{end}}
+
+{{with $d.TwitchClip}}{{if .Found}}
+<section class="card">
+  <h2>Twitch clip</h2>
+  <dl class="kv">
+    <dt>Channel</dt><dd>{{.BroadcasterName}}</dd>
+    <dt>Clipped by</dt><dd>{{dash .CreatorName}}</dd>
+    <dt>Created</dt><dd>{{day .CreatedAt}}</dd>
+    <dt>Views (snapshot)</dt><dd>{{num .ViewCount}} <span class="muted small">(read-only)</span></dd>
+  </dl>
+</section>
+{{end}}{{end}}
+
+{{if $d.Videos}}
+<section class="card">
+  <h2>Latest uploads ({{len $d.Videos}})</h2>
+  <table class="table">
+    <thead><tr><th>Status</th><th>Video</th><th>Issues</th></tr></thead>
+    <tbody>
+    {{range $d.Videos}}
+      <tr>
+        <td>{{template "status-pill" .Status}}</td>
+        <td>{{if .URL}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a>{{else}}<a href="https://www.youtube.com/watch?v={{.ID}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a>{{end}}</td>
+        <td class="small">{{.Summary}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+</section>
+{{end}}
+
+<section class="card">
+  <h2>History</h2>
+  <table class="table">
+    <thead><tr><th>When</th><th>Region</th><th>Check</th><th>Status</th><th>Summary</th><th>Latency</th></tr></thead>
+    <tbody>
+    {{range .Data.History}}
+      <tr><td>{{ts .CreatedAt}}</td><td>{{.Region}}</td><td>{{.CheckType}}</td><td>{{template "status-pill" .Status}}</td><td class="small">{{.Summary}}</td><td>{{with .LatencyMS}}{{.}} ms{{else}}—{{end}}</td></tr>
+    {{else}}
+      <tr><td colspan="6" class="muted">No checks yet.</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+</section>
+
+{{with .Data.RawJSON}}
+<section class="card">
+  <details>
+    <summary>Raw JSON of the latest check</summary>
+    <pre class="raw">{{.}}</pre>
+  </details>
+</section>
+{{end}}
+
+{{if $admin}}
+<section class="card">
+  <h2>Edit target</h2>
+  <form method="post" action="/targets/{{$t.ID}}" class="stack narrow">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <label>Display name <input name="display_name" value="{{$t.DisplayName}}" maxlength="200" required></label>
+    <label>Tags (comma separated) <input name="tags" value="{{$t.Tags}}" maxlength="300"></label>
+    <label class="inline"><input type="checkbox" name="enabled" {{if $t.Enabled}}checked{{end}}> Enabled (included in “Check all” and schedules)</label>
+    <button class="btn primary" type="submit">Save</button>
+  </form>
+  <form method="post" action="/targets/{{$t.ID}}/delete" class="row" x-data @submit="confirm('Delete this target and its history?') || $event.preventDefault()">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <button class="btn danger small" type="submit">Delete target</button>
+  </form>
+</section>
+{{end}}
+{{end}}

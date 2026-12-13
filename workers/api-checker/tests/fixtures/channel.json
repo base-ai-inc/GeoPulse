@@ -1,0 +1,19 @@
+{
+  "kind": "youtube#channelListResponse",
+  "items": [
+    {
+      "kind": "youtube#channel",
+      "id": "UCaaaaaaaaaaaaaaaaaaaaaa",
+      "snippet": {
+        "title": "Example Channel",
+        "description": "Test channel",
+        "customUrl": "@examplechannel",
+        "country": "US",
+        "thumbnails": {"default": {"url": "https://yt3.ggpht.com/example"}}
+      },
+      "contentDetails": {"relatedPlaylists": {"likes": "", "uploads": "UUaaaaaaaaaaaaaaaaaaaaaa"}},
+      "statistics": {"viewCount": "999", "subscriberCount": "42", "hiddenSubscriberCount": false, "videoCount": "3"},
+      "status": {"privacyStatus": "public", "isLinked": true, "madeForKids": false}
+    }
+  ]
+}

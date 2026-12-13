@@ -1,0 +1,58 @@
+{{/* schedule-fields: the fields shared by the new and edit forms.
+     Args: S (scheduleView or nil), D (adminData). */}}
+{{define "schedule-fields"}}
+{{$s := .S}}{{$d := .D}}
+<label>Name <input name="name" maxlength="80" required value="{{if $s}}{{$s.Name}}{{end}}" placeholder="Daily music check"></label>
+{{if and $s (eq $s.Scope "targets")}}
+  <p class="muted small">Checks the {{$s.What}} saved from the Run page.</p>
+  <input type="hidden" name="scope" value="targets">
+{{else}}
+<fieldset x-data="{ scope: '{{if $s}}{{$s.Scope}}{{else}}tag{{end}}' }">
+  <legend>What to check</legend>
+  <div class="chips">
+    <label class="chip"><input type="radio" name="scope" value="tag" x-model="scope"> Targets with a tag</label>
+    <label class="chip"><input type="radio" name="scope" value="all" x-model="scope"> Every enabled target</label>
+  </div>
+  <label x-show="scope === 'tag'">Tag
+    <input name="tag" list="schedule-tags" maxlength="60" value="{{if $s}}{{$s.Tag}}{{end}}" :required="scope === 'tag'">
+  </label>
+  <p class="muted small">Targets are looked up each time it runs, so newly tagged targets are included. To schedule a hand-picked list, use <a href="/run">Run</a> → Save as schedule.</p>
+</fieldset>
+{{end}}
+<div x-data="cronField" data-cron="{{if $s}}{{$s.Cron}}{{else}}0 9 * * *{{end}}" class="stack">
+  <label>When
+    <select name="cron_preset" x-model="preset" @change="check()">
+      {{range $d.CronPresets}}<option value="{{.Cron}}">{{.Label}}</option>{{end}}
+      <option value="custom">Custom (cron expression)</option>
+    </select>
+  </label>
+  <label x-show="preset === 'custom'" x-cloak>Cron expression
+    <input name="cron" x-model="custom" @input.debounce.400ms="check()" maxlength="200" placeholder="30 8 * * *" autocomplete="off" spellcheck="false">
+    <span class="muted small">Minute, hour, day of month, month, day of week, in this PC's time zone. Example: <code>30 8 * * 1-5</code> = weekdays at 08:30.</span>
+  </label>
+  <p class="small" aria-live="polite">
+    <span class="muted" x-show="next.length" x-text="'Next: ' + next.join(' · ')"></span>
+    <span class="flash-inline err" x-show="error" x-text="error"></span>
+  </p>
+</div>
+<fieldset>
+  <legend>Check types</legend>
+  <div class="chips">
+    {{range $d.CheckTypes}}
+    <label class="chip" title="{{.Hint}}"><input type="checkbox" name="check_types" value="{{.Code}}" {{if $s}}{{if hasItem $s.CheckTypes .Code}}checked{{end}}{{else if eq .Code "api"}}checked{{end}}> {{.Label}}</label>
+    {{end}}
+  </div>
+</fieldset>
+{{if $d.Regions}}
+<fieldset>
+  <legend>Regions <span class="muted small">(reachability and render; none ticked = every region)</span></legend>
+  <div class="chips">
+    {{range $d.Regions}}
+    <label class="chip" title="{{.Hint}}"><input type="checkbox" name="regions" value="{{.Code}}" {{if $s}}{{if hasItem $s.Regions .Code}}checked{{end}}{{end}}> {{.Label}}</label>
+    {{end}}
+  </div>
+</fieldset>
+{{end}}
+<label class="narrow">Concurrency <input type="number" name="concurrency" min="1" max="{{$d.MaxConcurrency}}" value="{{if $s}}{{$s.Concurrency}}{{else}}4{{end}}"></label>
+<label class="check small"><input type="checkbox" name="enabled" {{if or (not $s) $s.Enabled}}checked{{end}}> Enabled</label>
+{{end}}

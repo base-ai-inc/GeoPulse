@@ -1,0 +1,142 @@
+{{define "content"}}
+<div class="page-head">
+  <h1>Run checks</h1>
+  <p class="muted">Paste channels, videos, playlists or pages, or run every enabled target. Each run becomes a job whose tasks are worked by the queue ({{.Data.PoolSize}} workers, Admin → Limits).</p>
+</div>
+
+<div x-data="runPage" data-job="{{.Data.JobID}}" data-can-run="{{if .Data.CanRun}}1{{end}}" class="stack">
+
+{{if .Data.CanRun}}
+<form class="card stack" @submit.prevent="submit($el)">
+  <div class="add-grid">
+    <label>One item per line
+      <textarea id="run-lines" name="lines" rows="7" x-model="lines"
+        hx-post="/targets/detect" hx-trigger="input changed delay:400ms, load" hx-target="#run-detect"
+        placeholder="Mammoth Club&#10;@mammothclub&#10;https://youtu.be/dQw4w9WgXcQ&#10;https://www.youtube.com/playlist?list=PL…"></textarea>
+    </label>
+    <div id="run-detect" class="detect-box" aria-live="polite"></div>
+  </div>
+  <label class="chip run-all"><input type="checkbox" x-model="all"> Also run every enabled target</label>
+
+  <fieldset>
+    <legend>Check types</legend>
+    <div class="chips">
+      {{range .Data.CheckTypes}}
+      <label class="chip" title="{{.Hint}}"><input type="checkbox" name="check_types" value="{{.Code}}" {{if eq .Code "api"}}checked{{end}} {{if eq .Code "render"}}x-model="render"{{end}}> {{.Label}}</label>
+      {{end}}
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Regions <span class="muted small">(for reachability and render; the API check always runs once, centrally)</span></legend>
+    {{if .Data.Regions}}
+    <div class="chips">
+      {{range .Data.Regions}}
+      <label class="chip" title="{{.Hint}}"><input type="checkbox" name="regions" value="{{.Code}}" checked> {{.Label}}</label>
+      {{end}}
+    </div>
+    <p class="muted small">Each region's agent loads every target once. Leaving all unticked uses every region.</p>
+    {{else}}
+    <p class="muted small">No region agents yet — start the local agent or add one in <a href="/admin#agents">Admin → Region agents</a>. Regional tasks are listed as skipped until then.</p>
+    {{end}}
+  </fieldset>
+
+  {{if .Data.CanHeaded}}
+  <label class="chip run-all" x-show="render" x-cloak title="Only agents started with GEOPULSE_AGENT_ALLOW_HEADED=1 (your local agent) open a window; others render headless.">
+    <input type="checkbox" x-model="headed"> Show the browser window while rendering (local agent only — media stays blocked, nothing plays)
+  </label>
+  {{end}}
+
+  <label class="narrow">Concurrency for this run: <strong x-text="concurrency"></strong>
+    <input type="range" name="concurrency" min="1" max="{{.Data.MaxConcurrency}}" x-model.number="concurrency">
+    <span class="muted small">At most {{.Data.PoolSize}} tasks run at once across all runs; this caps how many of them this run may use.</span>
+  </label>
+  <label class="narrow">Tags for new targets (optional)
+    <input name="tags" maxlength="300" x-model="tags">
+  </label>
+
+  <div class="row">
+    <button class="btn primary" type="submit" :disabled="busy">Run now</button>
+    <button class="btn" type="button" @click="schedOpen = !schedOpen" :aria-expanded="schedOpen">Save as schedule…</button>
+    <span class="muted small" x-show="busy" x-cloak>Resolving and queuing…</span>
+  </div>
+  <div class="sched-panel stack" x-show="schedOpen" x-cloak>
+    <p class="muted small">Runs these lines (saved as targets now) with the check types, regions and concurrency above, at the times you pick.{{if .Data.CanRun}} “Every enabled target” on its own schedules every enabled target.{{end}}</p>
+    <label>Schedule name <input x-model="schedName" maxlength="80" placeholder="Daily music check"></label>
+    <div x-data="cronField" data-cron="0 9 * * *" class="stack">
+      <label>When
+        <select name="cron_preset" x-model="preset" @change="check()">
+          {{range .Data.CronPresets}}<option value="{{.Cron}}">{{.Label}}</option>{{end}}
+          <option value="custom">Custom (cron expression)</option>
+        </select>
+      </label>
+      <label x-show="preset === 'custom'" x-cloak>Cron expression
+        <input name="cron" x-model="custom" @input.debounce.400ms="check()" maxlength="200" placeholder="30 8 * * *" autocomplete="off" spellcheck="false">
+      </label>
+      <p class="small" aria-live="polite">
+        <span class="muted" x-show="next.length" x-text="'Next: ' + next.join(' · ')"></span>
+        <span class="flash-inline err" x-show="error" x-text="error"></span>
+      </p>
+    </div>
+    <div class="row">
+      <button class="btn primary" type="button" @click="saveSchedule($el.closest('form'))" :disabled="busy || !schedName.trim()">Save schedule</button>
+      <button class="btn ghost" type="button" @click="schedOpen = false">Cancel</button>
+    </div>
+  </div>
+  <p class="flash ok" x-show="schedMsg" x-text="schedMsg" x-cloak></p>
+  <div class="flash err" x-show="error" x-text="error" x-cloak role="alert"></div>
+  <ul class="run-notes" x-show="notes.length" x-cloak>
+    <template x-for="n in notes"><li><code x-text="n.input"></code> — <span x-text="n.message"></span></li></template>
+  </ul>
+  <p class="muted small">Each target is checked at most once per region and check type every {{.Data.MinRecheck}} minutes (never below 5). Checks never play media or interact with content.</p>
+</form>
+{{else}}
+<p class="flash ok">You can watch runs here. Only the admin can start them.</p>
+{{end}}
+
+<section class="card" x-show="job" x-cloak>
+  <div class="card-head">
+    <h2>Run <span x-text="'#' + (job && job.id)"></span>
+      <span class="status" :class="'status-' + jobClass()" x-text="job && job.status"></span>
+      <span class="muted small" x-show="live" title="Live updates connected">● live</span>
+    </h2>
+    <div class="row" x-show="canRun">
+      <button class="btn small danger" type="button" @click="cancel()" x-show="job && (job.status === 'queued' || job.status === 'running')">Cancel</button>
+      <button class="btn small" type="button" @click="retry()" x-show="job && job.finished_at && job.counts.failed > 0">Retry failed</button>
+    </div>
+  </div>
+  <div class="meter run-meter"><span :style="'width:' + pct() + '%'"></span></div>
+  <p class="run-counts small">
+    <span><strong x-text="finished()"></strong> of <span x-text="job ? job.counts.total : 0"></span> finished</span>
+    <span class="status status-ok" x-show="c('ok')" x-text="c('ok') + ' OK'"></span>
+    <span class="status status-warn" x-show="c('warn')" x-text="c('warn') + ' warning'"></span>
+    <span class="status status-fail" x-show="c('fail')" x-text="c('fail') + ' failing'"></span>
+    <span class="status status-error" x-show="c('failed')" x-text="c('failed') + ' check error'"></span>
+    <span class="status status-skipped" x-show="c('skipped')" x-text="c('skipped') + ' skipped'"></span>
+    <span class="status status-none" x-show="c('cancelled')" x-text="c('cancelled') + ' cancelled'"></span>
+    <span class="muted" x-show="c('running')" x-text="c('running') + ' running'"></span>
+    <span class="muted" x-show="c('queued')" x-text="c('queued') + ' queued'"></span>
+  </p>
+  <div id="run-grid" class="grid ag-theme-quartz-auto-dark"></div>
+</section>
+
+<section class="card">
+  <h2>Recent runs</h2>
+  <table class="table">
+    <thead><tr><th>Run</th><th>Status</th><th>Started</th><th>Check types</th><th>Progress</th></tr></thead>
+    <tbody>
+      <template x-for="j in jobs" :key="j.id">
+        <tr :class="job && j.id === job.id ? 'is-current' : ''">
+          <td><a :href="'/run?job=' + j.id" @click.prevent="open(j.id)" x-text="'#' + j.id"></a></td>
+          <td><span class="status" :class="'status-' + jobClass(j)" x-text="j.status"></span></td>
+          <td x-text="when(j.created_at)"></td>
+          <td x-text="j.check_types"></td>
+          <td x-text="(j.counts.done + j.counts.failed + j.counts.skipped + j.counts.cancelled) + ' / ' + j.counts.total"></td>
+        </tr>
+      </template>
+      <tr x-show="!jobs.length"><td colspan="5" class="muted">No runs yet.</td></tr>
+    </tbody>
+  </table>
+</section>
+</div>
+{{end}}

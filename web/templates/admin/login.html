@@ -1,0 +1,17 @@
+{{define "content"}}
+<section class="login card">
+  <h1><img src="/static/img/favicon.svg" alt="" width="28" height="28"> GeoView</h1>
+  <p class="muted">Sign in to continue.</p>
+  <form method="post" action="/login" class="stack">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="next" value="{{.Data.Next}}">
+    <label>Username
+      <input name="username" autocomplete="username" required autofocus value="{{.Data.Username}}">
+    </label>
+    <label>Password
+      <input name="password" type="password" autocomplete="current-password" required>
+    </label>
+    <button class="btn primary" type="submit">Sign in</button>
+  </form>
+</section>
+{{end}}

@@ -1,0 +1,103 @@
+{{define "content"}}
+<div class="page-head">
+  <h1>Dashboard</h1>
+  <p class="muted">Latest health of every monitored channel, video and page.</p>
+</div>
+
+<section class="kpis">
+  <div class="kpi"><span class="kpi-label">Targets monitored</span><span class="kpi-value">{{.Data.Stats.Targets}}</span></div>
+  <div class="kpi"><span class="kpi-label">Checks (24h)</span><span class="kpi-value">{{.Data.Stats.Checks24h}}</span></div>
+  <div class="kpi"><span class="kpi-label">Healthy (24h)</span><span class="kpi-value">{{if lt .Data.HealthyPct 0}}—{{else}}{{.Data.HealthyPct}}%{{end}}</span></div>
+  <div class="kpi"><span class="kpi-label">Regions online</span><span class="kpi-value">{{.Data.Stats.AgentsOnline}}<small>/{{.Data.Stats.Agents}}</small></span></div>
+  <div class="kpi{{if .Data.Quota.Alarm}} kpi-warn{{end}}"><span class="kpi-label">YouTube quota today</span><span class="kpi-value">{{.Data.Quota.Pct}}%</span><span class="muted small">{{num .Data.Quota.Used}} / {{num .Data.Quota.Limit}} units</span></div>
+  <div class="kpi"><span class="kpi-label">Meta calls this hour</span><span class="kpi-value">{{.Data.MetaCalls}}</span><span class="muted small">of {{.Data.MetaBudget}}</span></div>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>Latest status</h2>
+    <div class="row">
+      <label class="check small"><input type="checkbox" data-group-tag="status-grid"> Group by tag</label>
+      <button class="btn small" type="button" data-export-grid="status-grid">Export CSV</button>
+    </div>
+  </div>
+  <p class="muted small">One column per region: the worst of its newest results in the last 30 days (<code>central</code> is the API check). Click a row for history, screenshots and raw JSON.</p>
+  <div id="status-grid" class="grid ag-theme-quartz-auto-dark" data-grid="status" data-row-click="drawer"
+       data-empty="No targets yet. Add some on the Targets page."></div>
+</section>
+
+<section class="card viz-root" id="charts">
+  <div class="card-head">
+    <h2>Activity</h2>
+    <select class="small" data-charts-hours aria-label="Chart time range">
+      <option value="24">Last 24 hours</option>
+      <option value="168">Last 7 days</option>
+      <option value="720">Last 30 days</option>
+    </select>
+  </div>
+  <p class="muted small" data-charts-note></p>
+  <div class="charts">
+    <figure class="chart-box">
+      <figcaption>Checks per region</figcaption>
+      <div class="chart-canvas"><canvas id="chart-checks" role="img" aria-label="Checks per region over time"></canvas></div>
+    </figure>
+    <figure class="chart-box">
+      <figcaption>Failures over time <span class="muted small">(failing + check errors)</span></figcaption>
+      <div class="chart-canvas"><canvas id="chart-failures" role="img" aria-label="Failures per region over time"></canvas></div>
+    </figure>
+    <figure class="chart-box chart-wide">
+      <figcaption>Latency per region <span class="muted small">(solid p50, dashed p95)</span></figcaption>
+      <div class="chart-canvas"><canvas id="chart-latency" role="img" aria-label="Latency p50 and p95 per region over time"></canvas></div>
+    </figure>
+  </div>
+  <details class="chart-table">
+    <summary>Show as table</summary>
+    <div data-charts-table></div>
+  </details>
+</section>
+
+<section class="card viz-root" id="geo-map">
+  <div class="card-head">
+    <h2>World map</h2>
+    <select class="small" data-map-target aria-label="Video shown on the map"><option value="">Loading videos…</option></select>
+  </div>
+  <p class="small" data-map-summary></p>
+  <div class="map-wrap">
+    <svg class="map" data-map role="img" aria-label="World map of where the selected video is available"></svg>
+    <div class="map-tip" data-map-tip hidden></div>
+  </div>
+  <ul class="map-legend">
+    <li><span class="swatch sw-available"></span> Available</li>
+    <li><span class="swatch sw-blocked"></span> Blocked</li>
+    <li><span class="swatch sw-unknown"></span> No data</li>
+    <li><span class="dot dot-ok"></span> Checked from here: OK</li>
+    <li><span class="dot dot-fail"></span> Checked from here: failing</li>
+  </ul>
+  <p class="muted small">Colours come from the video's YouTube regionRestriction (latest API check). Dots mark countries your agents or VPN actually checked from.</p>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>Checks by region / IP</h2>
+    <select class="small" data-grid-param="regions-grid" data-param="hours" aria-label="Time range">
+      <option value="24">Last 24 hours</option>
+      <option value="168">Last 7 days</option>
+      <option value="720">Last 30 days</option>
+    </select>
+  </div>
+  <div id="regions-grid" class="grid ag-theme-quartz-auto-dark" data-grid="regions"
+       data-empty="No checks in this time range."></div>
+</section>
+
+<div class="drawer-backdrop" data-drawer-close hidden></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" hidden>
+  <button class="btn small drawer-close" type="button" data-drawer-close aria-label="Close">✕</button>
+  <div data-drawer-body></div>
+</aside>
+
+<script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/d3-array@3.2.4/dist/d3-array.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/d3-geo@3.1.1/dist/d3-geo.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script defer src="/static/js/dashboard.js"></script>
+{{end}}

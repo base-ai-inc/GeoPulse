@@ -1,0 +1,54 @@
+{{define "status-pill"}}<span class="status status-{{if .}}{{.}}{{else}}none{{end}}">{{statusLabel .}}</span>{{end}}
+
+{{define "detect-list"}}
+{{if .}}
+<ul class="detect">
+  {{range .}}
+  <li>
+    {{if .OK}}<span class="badge badge-{{.Platform}}">{{.Label}}</span>{{else}}<span class="badge badge-error">{{.Label}}</span>{{end}}
+    <code class="detect-input">{{.Input}}</code>
+    {{if not .OK}}<span class="muted small">{{.Error}}</span>
+    {{else if .Cost}}<span class="muted small">{{.Cost}}</span>{{end}}
+  </li>
+  {{end}}
+</ul>
+{{else}}
+<p class="muted small">Paste one item per line to see how each will be detected.</p>
+{{end}}
+{{end}}
+
+{{define "add-results"}}
+<div class="add-results">
+  {{with .Error}}<div class="flash err">{{.}}</div>{{end}}
+  {{range .Results}}{{template "add-result-row" .}}{{end}}
+</div>
+{{end}}
+
+{{define "add-result-row"}}
+<div class="add-row add-{{.Status}}">
+  <div class="add-row-head">
+    <span class="badge">{{.Label}}</span>
+    <code class="detect-input">{{.Input}}</code>
+    <span class="add-status">{{if eq .Status "added"}}✓ {{else if eq .Status "exists"}}• {{else if eq .Status "error"}}✕ {{end}}{{.Message}}</span>
+    {{if .TargetID}}<a class="small" href="/targets/{{.TargetID}}">{{.Name}}</a>{{end}}
+  </div>
+  {{if eq .Status "choose"}}
+  <div class="choices">
+    {{$input := .Input}}
+    {{range .Choices}}
+    <form class="choice" hx-post="/targets/confirm-channel" hx-target="closest .add-row" hx-swap="outerHTML" hx-include="#add-tags">
+      <input type="hidden" name="channel_id" value="{{.ID}}">
+      <input type="hidden" name="input" value="{{$input}}">
+      {{if .Thumbnail}}<img src="{{.Thumbnail}}" alt="" width="48" height="48" loading="lazy" referrerpolicy="no-referrer">{{end}}
+      <div class="choice-body">
+        <strong>{{.Title}}</strong> <span class="muted small">{{.Handle}}</span>
+        <div class="muted small">{{num .SubscriberCount}} subscribers · {{num .VideoCount}} videos{{with .Country}} · {{.}}{{end}}</div>
+        {{with .Description}}<div class="muted small clamp">{{.}}</div>{{end}}
+      </div>
+      <button class="btn small primary" type="submit">This one</button>
+    </form>
+    {{end}}
+  </div>
+  {{end}}
+</div>
+{{end}}
