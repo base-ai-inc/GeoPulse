@@ -56,7 +56,7 @@ These rules are enforced in code, not only described here.
 | 7 | Dashboard: per-region status grid with tag grouping, activity and latency charts, YouTube geo world map, drill-down drawer | ✅ done |
 | 8 | Schedules and alerts: cron schedules (Admin, or Save as schedule on Run), alerts by email, Discord and Slack | ✅ done |
 | 9 | Other platforms: TikTok, Vimeo and X through public oEmbed, Instagram through the Meta app, Twitch through the Helix API | ✅ done |
-| 10 | Hardening | planned |
+| 10 | Hardening: retention job, JSON/CSV export, database backup download, README pass, more tests | ✅ done |
 
 ## Windows setup
 
@@ -64,10 +64,10 @@ These rules are enforced in code, not only described here.
    ```powershell
    winget install GoLang.Go
    winget install Docker.DockerDesktop
-   winget install Python.Python.3.12     # needed from phase 2
-   winget install OpenJS.NodeJS.LTS      # needed from phase 4 (render worker)
+   winget install Python.Python.3.12     # the api-checker
+   winget install OpenJS.NodeJS.LTS      # the render worker
    ```
-2. Create your `.env` file with fresh secrets. If you already have a `.env`, running this again only adds what's missing (`GEOPULSE_CHECKER_TOKEN` from phase 2, `GEOPULSE_AGENT_SECRET` and `GEOPULSE_LOCAL_AGENT_URL` from phase 4):
+2. Create your `.env` file with fresh secrets. If you already have a `.env`, running this again only adds what's missing (such as `GEOPULSE_CHECKER_TOKEN`, `GEOPULSE_AGENT_SECRET` and `GEOPULSE_LOCAL_AGENT_URL`):
    ```powershell
    go mod tidy
    .\scripts\dev.ps1 init
@@ -94,74 +94,32 @@ Other commands:
 go run ./cmd/server reset-password admin     # set a new password if you are locked out
 ```
 
+## Starting automatically
+
+`start.cmd` starts whatever isn't running (api-checker, local agent, server), so it's safe to run at any time. To start GeoView when you sign in to Windows, register it with Task Scheduler once:
+
+```powershell
+Register-ScheduledTask -TaskName "GeoView start" -Action (New-ScheduledTaskAction -Execute "D:\apps\GeoPulse\start.cmd" -WorkingDirectory "D:\apps\GeoPulse") -Trigger (New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME")
+```
+
+Change the paths if the project lives elsewhere. Remove it with `Unregister-ScheduledTask -TaskName "GeoView start"`. Updates need a restart: Ctrl+C in the service's window, then `start.cmd` again (when the api-checker changed, restart that window too).
+
 ## Configuration (`.env`)
 
 | Variable | Default | Notes |
 |---|---|---|
 | `GEOPULSE_MASTER_KEY` | — (required) | 32 bytes, base64. Encrypts credentials and settings with AES-GCM. The server refuses to start if it doesn't match the database. |
 | `GEOPULSE_ADMIN_USER` / `GEOPULSE_ADMIN_PASSWORD` | `admin` / generated | Only used when the database has no users yet. |
-| `GEOPULSE_CHECKER_TOKEN` | — (required from phase 2) | Shared secret between the server and the api-checker, 16+ characters. |
+| `GEOPULSE_CHECKER_TOKEN` | — (required) | Shared secret between the server and the api-checker, 16+ characters. |
 | `GEOPULSE_API_CHECKER_URL` | `http://127.0.0.1:8090` | Docker Compose sets `http://api-checker:8090`. |
-| `GEOPULSE_AGENT_SECRET` | — (required from phase 4) | HMAC secret shared by the server and every region agent, 32+ characters. Without it regional checks are skipped. |
+| `GEOPULSE_AGENT_SECRET` | — (required for regional checks) | HMAC secret shared by the server and every region agent, 32+ characters. Without it regional checks are skipped. |
 | `GEOPULSE_LOCAL_AGENT_URL` | — | The agent on this machine, registered automatically as "Local agent". `http://127.0.0.1:8081` for `dev.ps1 agent`; Docker Compose sets `http://agent:8081`. |
 | `GEOPULSE_SECURE_COOKIES` | `false` | Set to `true` when the server is behind HTTPS. |
 | `GEOPULSE_ADDR` | `:8080` | |
 | `GEOPULSE_DATA_DIR` | `data` | The SQLite database and render screenshots (`screenshots/YYYY-MM/`). |
 | `GEOPULSE_SESSION_TTL_HOURS` | `168` | |
 
-## Runs and the job queue (phase 3)
-
-- **Start a run** on `/run`: paste channels, videos, playlists or pages (each line gets a detection badge), and/or tick "every enabled YouTube target". Pick check types and regions and a per-run concurrency, then **Run now**. The Targets page's **Check selected / Check all YouTube & Facebook** buttons and a target's **Check now** also start a run and open it.
-- **Jobs and tasks:** a run is one job with one task per target × check type (× region for regional checks). Tasks are stored in SQLite as queued / running / done / failed / skipped / cancelled, so a restart re-queues anything that was interrupted and carries on.
-- **Worker pool:** at most *Worker concurrency* tasks run at once across all runs (Admin → Limits, default 4, max 16); a run's own concurrency caps its share. Up to 50 YouTube videos from one run share a single `videos.list` call (1 quota unit).
-- **Rate limits:** a token bucket per platform (YouTube, Facebook, other), in calls per minute, set in Admin → Limits. Bursts of about 10 seconds' worth are allowed, then calls are spaced out.
-- **Re-check floor:** a task whose target was checked within the minimum interval is finished as "skipped – too soon (next check allowed at HH:MM)". Checks that errored (network, quota, API down) don't count toward the interval, so **Retry failed** can re-run them, up to 5 attempts per task.
-- **Live progress:** the run's grid updates as tasks finish, over Server-Sent Events (`/api/jobs/{id}/events`). **Cancel** stops queued tasks; running ones finish.
-- Regional check types (reachability, page render) run on region agents; see below. With no agent registered their tasks are shown as skipped with that reason.
-
-## Region agents (phase 4)
-
-A region agent is a small Go service (`cmd/agent`) that loads a target **once** from where it runs and reports what a visitor there would get. The server signs every request to it; agents never contact the server.
-
-**Checks.**
-
-- **Reachability:** one HTTPS GET with timing (time to first byte, total), TLS details and the redirect chain. 404/410 and 5xx fail; 403/429 warn ("refused from this region"). For YouTube watch pages the result comes from YouTube's own `playabilityStatus` in the page (OK, unplayable here, unavailable, sign-in required); other pages are matched against known "not available" texts.
-- **Page render:** the Node worker in `workers/render` opens the page once in Chromium/Edge with every media request aborted (video and audio files, HLS/DASH segments, `googlevideo.com` and similar), `play()` disabled and audio muted. It reports the final URL, load time, console errors, any cookie-consent wall and YouTube's playability verdict, and saves a full-page JPEG screenshot (max 4000 px tall). Nothing ever plays, and nothing is clicked or typed.
-- **Visible window (optional):** on the Run page, "Show the browser window while rendering" opens the render in a real window for about 4 seconds so you can watch it. Media stays blocked. Only agents started with `GEOPULSE_AGENT_ALLOW_HEADED=1` (the `dev.ps1 agent` default) honour it; others render headless and note that.
-
-**Results.** Each target's page has a **Regions** section with the newest reachability and render result per region, including the screenshot (click to open full size). Runs show regional tasks with their region in the grid.
-
-**Fly.io (phase 5).** See "Region agents on Fly.io" below.
-
-**Testing from another country with a VPN.** The local agent runs with `GEOPULSE_AGENT_REGION=auto`, so its region follows this PC's public IP country: `local-us` normally, `local-de` while your VPN app is connected to Germany. Switch country in the VPN app, click **Detect location** on the agent in Admin → Region agents (or wait up to 2 minutes), then run checks for that `local-…` region. Each country keeps its own results and re-check timer. GeoPulse never starts or switches the VPN itself. If the country changes while a run is queued, its tasks are refused rather than filed under the wrong country, and if the IP lookup fails the agent refuses checks until it knows where it is.
-
-**Safety.** Agents only load https URLs on the supported platforms' domains (plus Google's consent pages on redirect), refuse IP literals and anything that resolves to a private, loopback or link-local address, and accept only requests signed with `GEOPULSE_AGENT_SECRET` (HMAC-SHA256 over timestamp and body, 60-second window, replays rejected). `/healthz` is the only unsigned endpoint. Each check is one page load, subject to the same re-check floor as API checks.
-
-**Managing agents.** **Admin → Region agents** lists every agent with its region, location, public IP, status and what it can do (reachability, render, visible window). Add an agent by its base URL (https, or http for localhost/Compose names); it is pinged at once and every 60 seconds. Agents on `*.fly.dev` are marked auto-sleep and never pinged, so they aren't woken up; they show as "sleeping" after 5 idle minutes. Disable an agent to stop sending it work.
-
-**Running the agent.**
-
-| How | Command | Browser |
-|---|---|---|
-| Windows, no Docker | `.\scripts\dev.ps1 agent` | your installed Edge (or Chrome); nothing is downloaded |
-| Docker Compose | `.\scripts\dev.ps1 dev` | Chromium in the official Playwright image |
-
-| Agent variable | Default | Notes |
-|---|---|---|
-| `GEOPULSE_AGENT_SECRET` | — (required) | Must equal the server's. |
-| `GEOPULSE_AGENT_ADDR` | `:8081` | `dev.ps1 agent` uses `127.0.0.1:8081`. |
-| `GEOPULSE_AGENT_REGION` | `FLY_REGION`, else `local` | The region name shown in GeoPulse. `auto` makes it follow the public IP country (`local-de` while a VPN app is set to Germany); the local agent uses `auto`. |
-| `GEOPULSE_RENDER_CMD` | `node workers/render/render.js` | `off` disables render checks. |
-| `GEOPULSE_RENDER_CHANNEL` | — | `msedge` or `chrome` to drive an installed browser; empty uses Playwright's own Chromium (Docker). |
-| `GEOPULSE_AGENT_ALLOW_HEADED` | `0` | `1` lets jobs ask for a visible window. Leave off on servers. |
-| `GEOPULSE_AGENT_MAX_RENDERS` | `2` | Renders running at once. |
-| `GEOPULSE_AGENT_GEOIP_URL` | `https://ipinfo.io/json` | Looked up once at start to show the agent's public IP and city. `off` skips it. |
-
-The render worker uses `playwright-core` 1.65.2, and the agent image is `mcr.microsoft.com/playwright:v1.65.2-noble`; upgrade both together. Older Playwright versions can't drive current Edge/Chrome.
-
-**Without a YouTube API key**, video links are still saved (by the ID in the link), so reachability and render work; the API check and channel/playlist resolution need the key.
-
-## YouTube checks (phase 2)
+## YouTube checks
 
 **Adding targets.** Paste one item per line on the **Targets** page. Each line gets a detection badge while you type:
 
@@ -170,7 +128,7 @@ The render worker uses `playwright-core` 1.65.2, and the agent image is `mcr.mic
 - **Playlists:** these are expanded into their videos, up to 200, and each video is tagged `playlist: <title>`.
 - **Channel names (plain text):** these are searched, and you pick the right match from the top 5.
 - **Facebook:** Pages, videos, reels, posts and `fb.watch` links are detected and saved; see "Facebook checks" below.
-- **Other platforms:** TikTok, Vimeo, X, Instagram and Twitch have their own API checks; see “Other platforms (phase 9)” below.
+- **Other platforms:** TikTok, Vimeo, X, Instagram and Twitch have their own API checks; see “Other platforms” below.
 
 **What a check reports.**
 
@@ -201,19 +159,68 @@ The dashboard and Admin show usage against the daily limit (10,000 by default) a
 
 The api-checker sends the key to Google in the `X-Goog-Api-Key` header, so it never appears in a URL or a log. GeoPulse stores it encrypted and shows only its last 4 characters.
 
-## Dashboard (phase 7)
+## Facebook checks
 
-The **Dashboard** page (`/dashboard`) shows everything at a glance. Viewers can see it too.
+Facebook checks run centrally through the api-checker, using the Meta Graph API read-only. Nothing is posted, liked or played.
 
-- **KPI tiles:** targets monitored, checks in the last 24 hours, % healthy, regions online, YouTube quota used today and Meta calls this hour.
-- **Latest status:** one row per target and one column per region. Each cell is the worst of that region's newest results (one per check type) from the last 30 days, and `central` is the API check. The row's **Status** is the worst of its cells. **Group by tag** lists each target under each of its tags, and **Export CSV** saves the grid. Click a row to open the drawer.
-- **Drawer:** the latest API check, a card per region with its screenshot (render checks), status, city and raw JSON, the last 50 results, and the raw JSON of the API check. Clicking a YouTube video also moves the world map to it.
-- **Activity charts:** checks per region, failures (failing plus check errors) per region, and latency p50/p95 per region, for the last 24 hours (hourly), 7 days (6-hourly) or 30 days (daily). A region keeps its colour while the page is open. Past eight regions, the quietest fold into "Other", which the latency chart leaves out because percentiles can't be combined. **Show as table** lists the same numbers.
-- **World map:** pick a YouTube video to see where it's available (green) or blocked (red), from its latest API check. Dots mark the countries your agents or VPN actually checked from: green if OK, red if a check there failed. Very small countries are too small to see on the map, so the line above it lists every blocked country.
+**Setup (Admin → Credentials).**
 
-The charts and map load Chart.js, d3-geo and the world-atlas map data from jsdelivr, like the other page libraries.
+1. **Meta app.** Create an app at developers.facebook.com/apps, add the **oEmbed Read** feature, and paste the **App ID** and **App Secret**. GeoPulse tests them before saving.
+2. **Pages.** In the Graph API Explorer, pick your app, add `pages_show_list` and `pages_read_engagement` (and `pages_read_user_content` for reels), generate a token, and paste it. A user token is swapped for a Page token per Page you manage; those don't expire. GeoPulse stores the Page tokens encrypted, adds each Page as a target, and doesn't keep the pasted token. A Page token can be pasted directly too.
 
-## Schedules and alerts (phase 8)
+**What a check reports.**
+
+- **Page with a token:** whether it's published, plus a sweep of its latest N videos and reels (same N as YouTube): processing status, unpublished, embedding off. A Page token that expires within 7 days is a warning.
+- **Page without a token:** Meta oEmbed, which shows whether the Page loads publicly.
+- **Video or reel:** if it belongs to one of your Pages, its status through that Page's token, plus oEmbed for the public view. A video Meta can't embed for an anonymous visitor fails: it's deleted, not public, restricted, or has embedding off.
+- **Post:** oEmbed.
+
+**Limits.** GeoPulse makes at most 900 Meta calls per clock hour, under Meta's own limits; the count is on the dashboard and in Admin. The per-minute rate is under Admin → Limits. The Graph API version defaults to `v24.0`; set `GEOPULSE_META_GRAPH_VERSION` for the api-checker to change it.
+
+## Other platforms
+
+TikTok, Vimeo, X, Instagram and Twitch links get a central API check, plus reachability and render from the region agents like every other target. All of these checks are read-only: nothing is played, followed, liked or posted.
+
+| Platform | Central check | Needs | Targets with an API check |
+|---|---|---|---|
+| TikTok | public oEmbed (`tiktok.com/oembed`); `vm.tiktok.com` short links are followed, on TikTok hosts only | nothing | videos, photo posts, short links, profiles |
+| Vimeo | public oEmbed (`vimeo.com/api/oembed.json`) | nothing | videos |
+| X | public oEmbed (`publish.x.com/oembed`) | nothing | posts |
+| Instagram | Meta's Instagram oEmbed | the Meta app (with **oEmbed Read**); counts against the Meta hourly budget | posts, reels |
+| Twitch | Helix API with an app token: channel exists and is live, video public or private, clip exists | a Twitch app (Admin → Credentials) | channels, videos, clips |
+
+Vimeo showcases and profiles on X, Instagram and Vimeo have no public API, so they get reachability and render only. The detection list on Targets and Run says so beside the badge.
+
+**What a check reports.** A link that loads publicly is OK. A deleted, private or restricted one fails with the same issue codes YouTube uses (`unavailable`, `private`, `embed_disabled`), so the alert rules cover these platforms too. A protected X account counts as private. A Vimeo video whose embedding is limited to certain sites is a warning.
+
+**Twitch app.** At dev.twitch.tv/console/apps, register an app (OAuth redirect URL `http://localhost`, category Analytics Tool, client type Confidential), then click **New Secret**. Paste the Client ID and Secret in Admin → Credentials → Twitch app. GeoPulse tests them before saving, stores the secret encrypted and shows only the last 4 characters. The api-checker keeps the app token in memory only.
+
+**Limits.** These platforms share the “Other platforms” rate under Admin → Limits (default 30 calls a minute). The minimum re-check interval applies as everywhere else.
+
+## API keys
+
+Every key is pasted in **Admin → Credentials**, tested before it's saved, stored encrypted with `GEOPULSE_MASTER_KEY`, and shown afterwards only by its last 4 characters.
+
+| Key | Needed for | How to get it |
+|---|---|---|
+| YouTube Data API key | YouTube API checks, channels, playlists | “Getting a YouTube Data API key” under YouTube checks |
+| Meta app (App ID + Secret) and Page tokens | Facebook and Instagram API checks | “Facebook checks” |
+| Twitch app (Client ID + Secret) | Twitch API checks (optional) | “Other platforms” |
+| Fly.io account | region agents in the cloud (optional) | “Region agents on Fly.io” |
+
+TikTok, Vimeo and X need no key.
+
+## Runs and the job queue
+
+- **Start a run** on `/run`: paste channels, videos, playlists or pages (each line gets a detection badge), and/or tick "every enabled target". Pick check types and regions and a per-run concurrency, then **Run now**. The Targets page's **Check selected / Check all** buttons and a target's **Check now** also start a run and open it.
+- **Jobs and tasks:** a run is one job with one task per target × check type (× region for regional checks). Tasks are stored in SQLite as queued / running / done / failed / skipped / cancelled, so a restart re-queues anything that was interrupted and carries on.
+- **Worker pool:** at most *Worker concurrency* tasks run at once across all runs (Admin → Limits, default 4, max 16); a run's own concurrency caps its share. Up to 50 YouTube videos from one run share a single `videos.list` call (1 quota unit).
+- **Rate limits:** a token bucket per platform (YouTube, Facebook and Instagram, everything else), in calls per minute, set in Admin → Limits. Bursts of about 10 seconds' worth are allowed, then calls are spaced out.
+- **Re-check floor:** a task whose target was checked within the minimum interval is finished as "skipped – too soon (next check allowed at HH:MM)". Checks that errored (network, quota, API down) don't count toward the interval, so **Retry failed** can re-run them, up to 5 attempts per task.
+- **Live progress:** the run's grid updates as tasks finish, over Server-Sent Events (`/api/jobs/{id}/events`). **Cancel** stops queued tasks; running ones finish.
+- Regional check types (reachability, page render) run on region agents; see below. With no agent registered their tasks are shown as skipped with that reason.
+
+## Schedules and alerts
 
 **Schedules** (Admin → Schedules) start a run on the queue at set times, the same as pressing **Run**. A schedule checks one of these:
 - a hand-picked list, made with **Save as schedule…** on the Run page;
@@ -249,42 +256,61 @@ Safety:
 - Only `discord.com` and `hooks.slack.com` webhook addresses are accepted.
 - Mail needs TLS (STARTTLS on 587, or TLS on 465). The only exception is a mail server on this PC.
 
-## Security notes
+## Dashboard
 
-- Passwords are hashed with bcrypt (cost 12). After 10 failed logins in 15 minutes, logins from that IP are refused for a while.
-- Sessions are stored on the server. The cookie is `HttpOnly` and `SameSite=Lax`, and the database stores only a SHA-256 of the token.
-- Every POST needs a CSRF token. Cross-origin POSTs are rejected.
-- Responses carry a strict CSP and anti-framing headers.
-- Docker Compose publishes the port on `127.0.0.1` only. The api-checker and the local agent have no published ports. Every call to the api-checker needs the shared bearer token, and every call to an agent is HMAC-signed (timestamp, random nonce and body; replays inside the 60-second window are refused).
+The **Dashboard** page (`/dashboard`) shows everything at a glance. Viewers can see it too.
 
-## Layout
+- **KPI tiles:** targets monitored, checks in the last 24 hours, % healthy, regions online, YouTube quota used today and Meta calls this hour.
+- **Latest status:** one row per target and one column per region. Each cell is the worst of that region's newest results (one per check type) from the last 30 days, and `central` is the API check. The row's **Status** is the worst of its cells. **Group by tag** lists each target under each of its tags, and **Export CSV** saves the grid. Click a row to open the drawer.
+- **Drawer:** the latest API check, a card per region with its screenshot (render checks), status, city and raw JSON, the last 50 results, and the raw JSON of the API check. Clicking a YouTube video also moves the world map to it.
+- **Activity charts:** checks per region, failures (failing plus check errors) per region, and latency p50/p95 per region, for the last 24 hours (hourly), 7 days (6-hourly) or 30 days (daily). A region keeps its colour while the page is open. Past eight regions, the quietest fold into "Other", which the latency chart leaves out because percentiles can't be combined. **Show as table** lists the same numbers.
+- **World map:** pick a YouTube video to see where it's available (green) or blocked (red), from its latest API check. Dots mark the countries your agents or VPN actually checked from: green if OK, red if a check there failed. Very small countries are too small to see on the map, so the line above it lists every blocked country.
 
-```
-cmd/server            server binary (serve, genkey, reset-password, healthcheck)
-cmd/agent             region agent binary (healthcheck, version)
-internal/config       env and .env loading
-internal/crypto       AES-GCM secret box
-internal/store        SQLite access (modernc.org/sqlite, no CGO)
-internal/migrations   embedded SQL migrations
-internal/auth         login, sessions, CSRF, rate limiting
-internal/http         routes, handlers, templates
-internal/parse        input detection for every supported URL format
-internal/checker      Go client for the api-checker
-internal/checks       YouTube checks, geo matrix, issue classification, re-check floor
-internal/jobs         job queue, worker pool, token-bucket rate limits, progress events
-internal/wall         GeoView wall: grid config, link → embedded-player conversion
-internal/agentproto   server ↔ agent messages and HMAC signing
-internal/agent        the agent: URL allowlist, reachability, render runner
-internal/agents       server side: agent registry, health pings, Fly.io registration and routing, regional tasks, screenshots
-web/templates         HTMX + Alpine.js + AG Grid pages
-web/static            CSS, JS, images
-workers/api-checker   Python/FastAPI service for YouTube Data API calls (tests use recorded fixtures)
-workers/render        Node + playwright-core page-render worker (media blocked)
-deploy/               server and agent Dockerfiles, fly.toml for the agents
-scripts/              dev.ps1 (Windows tasks), fly-deploy.ps1 / fly-deploy.sh
-```
+The charts and map load Chart.js, d3-geo and the world-atlas map data from jsdelivr, like the other page libraries.
 
-## Region agents on Fly.io (phase 5)
+## Region agents
+
+A region agent is a small Go service (`cmd/agent`) that loads a target **once** from where it runs and reports what a visitor there would get. The server signs every request to it; agents never contact the server.
+
+**Checks.**
+
+- **Reachability:** one HTTPS GET with timing (time to first byte, total), TLS details and the redirect chain. 404/410 and 5xx fail; 403/429 warn ("refused from this region"). For YouTube watch pages the result comes from YouTube's own `playabilityStatus` in the page (OK, unplayable here, unavailable, sign-in required); other pages are matched against known "not available" texts.
+- **Page render:** the Node worker in `workers/render` opens the page once in Chromium/Edge with every media request aborted (video and audio files, HLS/DASH segments, `googlevideo.com` and similar), `play()` disabled and audio muted. It reports the final URL, load time, console errors, any cookie-consent wall and YouTube's playability verdict, and saves a full-page JPEG screenshot (max 4000 px tall). Nothing ever plays, and nothing is clicked or typed.
+- **Visible window (optional):** on the Run page, "Show the browser window while rendering" opens the render in a real window for about 4 seconds so you can watch it. Media stays blocked. Only agents started with `GEOPULSE_AGENT_ALLOW_HEADED=1` (the `dev.ps1 agent` default) honour it; others render headless and note that.
+
+**Results.** Each target's page has a **Regions** section with the newest reachability and render result per region, including the screenshot (click to open full size). Runs show regional tasks with their region in the grid.
+
+**Fly.io.** See "Region agents on Fly.io" below.
+
+**Testing from another country with a VPN.** The local agent runs with `GEOPULSE_AGENT_REGION=auto`, so its region follows this PC's public IP country: `local-us` normally, `local-de` while your VPN app is connected to Germany. Switch country in the VPN app, click **Detect location** on the agent in Admin → Region agents (or wait up to 2 minutes), then run checks for that `local-…` region. Each country keeps its own results and re-check timer. GeoPulse never starts or switches the VPN itself. If the country changes while a run is queued, its tasks are refused rather than filed under the wrong country, and if the IP lookup fails the agent refuses checks until it knows where it is.
+
+**Safety.** Agents only load https URLs on the supported platforms' domains (plus Google's consent pages on redirect), refuse IP literals and anything that resolves to a private, loopback or link-local address, and accept only requests signed with `GEOPULSE_AGENT_SECRET` (HMAC-SHA256 over timestamp and body, 60-second window, replays rejected). `/healthz` is the only unsigned endpoint. Each check is one page load, subject to the same re-check floor as API checks.
+
+**Managing agents.** **Admin → Region agents** lists every agent with its region, location, public IP, status and what it can do (reachability, render, visible window). Add an agent by its base URL (https, or http for localhost/Compose names); it is pinged at once and every 60 seconds. Agents on `*.fly.dev` are marked auto-sleep and never pinged, so they aren't woken up; they show as "sleeping" after 5 idle minutes. Disable an agent to stop sending it work.
+
+**Running the agent.**
+
+| How | Command | Browser |
+|---|---|---|
+| Windows, no Docker | `.\scripts\dev.ps1 agent` | your installed Edge (or Chrome); nothing is downloaded |
+| Docker Compose | `.\scripts\dev.ps1 dev` | Chromium in the official Playwright image |
+
+| Agent variable | Default | Notes |
+|---|---|---|
+| `GEOPULSE_AGENT_SECRET` | — (required) | Must equal the server's. |
+| `GEOPULSE_AGENT_ADDR` | `:8081` | `dev.ps1 agent` uses `127.0.0.1:8081`. |
+| `GEOPULSE_AGENT_REGION` | `FLY_REGION`, else `local` | The region name shown in GeoPulse. `auto` makes it follow the public IP country (`local-de` while a VPN app is set to Germany); the local agent uses `auto`. |
+| `GEOPULSE_RENDER_CMD` | `node workers/render/render.js` | `off` disables render checks. |
+| `GEOPULSE_RENDER_CHANNEL` | — | `msedge` or `chrome` to drive an installed browser; empty uses Playwright's own Chromium (Docker). |
+| `GEOPULSE_AGENT_ALLOW_HEADED` | `0` | `1` lets jobs ask for a visible window. Leave off on servers. |
+| `GEOPULSE_AGENT_MAX_RENDERS` | `2` | Renders running at once. |
+| `GEOPULSE_AGENT_GEOIP_URL` | `https://ipinfo.io/json` | Looked up once at start to show the agent's public IP and city. `off` skips it. |
+
+The render worker uses `playwright-core` 1.65.2, and the agent image is `mcr.microsoft.com/playwright:v1.65.2-noble`; upgrade both together. Older Playwright versions can't drive current Edge/Chrome.
+
+**Without a YouTube API key**, video links are still saved (by the ID in the link), so reachability and render work; the API check and channel/playlist resolution need the key.
+
+## Region agents on Fly.io
 
 One Fly app (default `geopulse-agents`) runs one small Machine per region: by default all six regions Fly.io offers: `iad` (US East), `sjc` (US West), `lhr` (London), `fra` (Frankfurt), `sin` (Singapore) and `nrt` (Tokyo). Fly cut its region list in 2026; run `fly platform regions` to see the current one. Machines stop when idle and start when a check arrives, so you pay for seconds of use; GeoPulse never pings them, so it doesn't keep them awake.
 
@@ -312,44 +338,59 @@ One Fly app (default `geopulse-agents`) runs one small Machine per region: by de
 
 The files are `deploy/fly.toml`, `deploy/agent.Dockerfile`, `scripts/fly-deploy.ps1` and `scripts/fly-deploy.sh`. Fly agents never open visible browser windows (`GEOPULSE_AGENT_ALLOW_HEADED=0`) and run one render at a time.
 
-## API keys
+## Data: retention, export and backup
 
-Instructions for the YouTube key are under "Getting a YouTube Data API key" above; for Meta, see "Facebook checks" below.
+All of it is under **Admin → Data**, admin only.
 
-## Facebook checks (phase 6)
+- **Retention.** A cleanup runs a minute after the server starts and every 6 hours. It deletes check results, finished runs and sent alerts older than *Keep results* (default 90 days, 7–3650), and screenshot files older than *Keep screenshots* (default 30 days, never longer than results; the result rows stay without the picture). Screenshot files nothing points to any more are removed too, as are expired sessions and audit entries older than 365 days. A run that is still going is never deleted. **Clean up now** runs it at once; the card shows what the last pass removed. The re-check floor and alerts only look at recent results, so cleaning never changes what's checked next.
+- **Export.** Check results from the last 1, 7, 30, 90 or 365 days (or everything kept) as CSV for Excel or as JSON with each check's full details, and the target list as CSV or JSON. Downloads stream, so large histories don't load into memory.
+- **Backup.** **Download backup** saves a complete copy of the database, made with SQLite's `VACUUM INTO` so it's consistent while GeoView keeps running. It holds targets, history, schedules, settings, accounts (password hashes) and the encrypted credentials. Screenshot files are separate, in `data\screenshots`.
+- **Restore.** Stop the server, rename `data\geopulse.db` to keep it, delete `geopulse.db-wal` and `geopulse.db-shm` if present, copy the backup in as `data\geopulse.db`, and start again. Use the same `.env`: credentials in the backup can only be decrypted with the `GEOPULSE_MASTER_KEY` that wrote them. Keep backups and `.env` somewhere safe, and apart.
 
-Facebook checks run centrally through the api-checker, using the Meta Graph API read-only. Nothing is posted, liked or played.
+## Security notes
 
-**Setup (Admin → Credentials).**
+- Passwords are hashed with bcrypt (cost 12). After 10 failed logins in 15 minutes, logins from that IP are refused for a while.
+- Sessions are stored on the server. The cookie is `HttpOnly` and `SameSite=Lax`, and the database stores only a SHA-256 of the token.
+- Every POST needs a CSRF token. Cross-origin POSTs are rejected.
+- Responses carry a strict CSP and anti-framing headers.
+- Backups, exports and every Admin form are admin-only; the read-only viewer sees none of them. Admin changes, exports, backups and cleanups are written to the audit log (Admin → Audit log), kept for 365 days.
+- CSV exports prefix cells that start with `=`, `+`, `-` or `@` with `'` so spreadsheet apps don't run them as formulas.
+- Docker Compose publishes the port on `127.0.0.1` only. The api-checker and the local agent have no published ports. Every call to the api-checker needs the shared bearer token, and every call to an agent is HMAC-signed (timestamp, random nonce and body; replays inside the 60-second window are refused).
 
-1. **Meta app.** Create an app at developers.facebook.com/apps, add the **oEmbed Read** feature, and paste the **App ID** and **App Secret**. GeoPulse tests them before saving.
-2. **Pages.** In the Graph API Explorer, pick your app, add `pages_show_list` and `pages_read_engagement` (and `pages_read_user_content` for reels), generate a token, and paste it. A user token is swapped for a Page token per Page you manage; those don't expire. GeoPulse stores the Page tokens encrypted, adds each Page as a target, and doesn't keep the pasted token. A Page token can be pasted directly too.
+## Testing
 
-**What a check reports.**
+```powershell
+.\scripts\dev.ps1 test     # or: make test
+```
 
-- **Page with a token:** whether it's published, plus a sweep of its latest N videos and reels (same N as YouTube): processing status, unpublished, embedding off. A Page token that expires within 7 days is a warning.
-- **Page without a token:** Meta oEmbed, which shows whether the Page loads publicly.
-- **Video or reel:** if it belongs to one of your Pages, its status through that Page's token, plus oEmbed for the public view. A video Meta can't embed for an anonymous visitor fails: it's deleted, not public, restricted, or has embedding off.
-- **Post:** oEmbed.
+This runs the Go tests (`go test ./...`), the api-checker tests (pytest) and the render-worker tests (node). None of them need a live key, a browser or network access: platform APIs are replaced by recorded responses. They cover input detection for every URL format, the regionRestriction → country matrix, the token bucket, the re-check floor, HMAC signing and replay protection, schedules, alert rules and delivery, retention, export and backup, plus the pages and forms end to end against a test server.
 
-**Limits.** GeoPulse makes at most 900 Meta calls per clock hour, under Meta's own limits; the count is on the dashboard and in Admin. The per-minute rate is under Admin → Limits. The Graph API version defaults to `v24.0`; set `GEOPULSE_META_GRAPH_VERSION` for the api-checker to change it.
+## Layout
 
-## Other platforms (phase 9)
-
-TikTok, Vimeo, X, Instagram and Twitch links get a central API check, plus reachability and render from the region agents like every other target. All of these checks are read-only: nothing is played, followed, liked or posted.
-
-| Platform | Central check | Needs | Targets with an API check |
-|---|---|---|---|
-| TikTok | public oEmbed (`tiktok.com/oembed`); `vm.tiktok.com` short links are followed, on TikTok hosts only | nothing | videos, photo posts, short links, profiles |
-| Vimeo | public oEmbed (`vimeo.com/api/oembed.json`) | nothing | videos |
-| X | public oEmbed (`publish.x.com/oembed`) | nothing | posts |
-| Instagram | Meta's Instagram oEmbed | the Meta app (with **oEmbed Read**); counts against the Meta hourly budget | posts, reels |
-| Twitch | Helix API with an app token: channel exists and is live, video public or private, clip exists | a Twitch app (Admin → Credentials) | channels, videos, clips |
-
-Vimeo showcases and profiles on X, Instagram and Vimeo have no public API, so they get reachability and render only. The detection list on Targets and Run says so beside the badge.
-
-**What a check reports.** A link that loads publicly is OK. A deleted, private or restricted one fails with the same issue codes YouTube uses (`unavailable`, `private`, `embed_disabled`), so the phase 8 alert rules cover these platforms too. A protected X account counts as private. A Vimeo video whose embedding is limited to certain sites is a warning.
-
-**Twitch app.** At dev.twitch.tv/console/apps, register an app (OAuth redirect URL `http://localhost`, category Analytics Tool, client type Confidential), then click **New Secret**. Paste the Client ID and Secret in Admin → Credentials → Twitch app. GeoPulse tests them before saving, stores the secret encrypted and shows only the last 4 characters. The api-checker keeps the app token in memory only.
-
-**Limits.** These platforms share the “Other platforms” rate under Admin → Limits (default 30 calls a minute). The minimum re-check interval applies as everywhere else.
+```
+cmd/server            server binary (serve, genkey, reset-password, healthcheck)
+cmd/agent             region agent binary (healthcheck, version)
+internal/config       env and .env loading
+internal/crypto       AES-GCM secret box
+internal/store        SQLite access (modernc.org/sqlite, no CGO)
+internal/migrations   embedded SQL migrations
+internal/auth         login, sessions, CSRF, rate limiting
+internal/http         routes, handlers, templates
+internal/parse        input detection for every supported URL format
+internal/checker      Go client for the api-checker
+internal/checks       platform checks, geo matrix, issue classification, re-check floor
+internal/jobs         job queue, worker pool, token-bucket rate limits, progress events
+internal/scheduler    cron schedules that start runs
+internal/alerts       alert rules and email, Discord and Slack delivery
+internal/maintenance  retention job (old results, screenshots, runs, alerts, sessions)
+internal/wall         GeoView wall: grid config, link → embedded-player conversion
+internal/agentproto   server ↔ agent messages and HMAC signing
+internal/agent        the agent: URL allowlist, reachability, render runner
+internal/agents       server side: agent registry, health pings, Fly.io registration and routing, regional tasks, screenshots
+web/templates         HTMX + Alpine.js + AG Grid pages
+web/static            CSS, JS, images
+workers/api-checker   Python/FastAPI service for YouTube, Meta, TikTok/Vimeo/X oEmbed and Twitch calls (tests use recorded fixtures)
+workers/render        Node + playwright-core page-render worker (media blocked)
+deploy/               server and agent Dockerfiles, fly.toml for the agents
+scripts/              dev.ps1 (Windows tasks), fly-deploy.ps1 / fly-deploy.sh
+```

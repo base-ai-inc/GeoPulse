@@ -21,8 +21,10 @@ import (
 )
 
 type testEnv struct {
-	srv *httptest.Server
-	st  *store.Store
+	srv     *httptest.Server
+	st      *store.Store
+	box     *crypto.Box
+	dataDir string
 }
 
 func newTestEnv(t *testing.T) *testEnv {
@@ -63,7 +65,7 @@ func newTestEnv(t *testing.T) *testEnv {
 	t.Cleanup(func() { stop(); s.Wait() })
 	ts := httptest.NewServer(s.Handler())
 	t.Cleanup(ts.Close)
-	return &testEnv{srv: ts, st: st}
+	return &testEnv{srv: ts, st: st, box: box, dataDir: cfg.DataDir}
 }
 
 func (e *testEnv) client(t *testing.T) *http.Client {

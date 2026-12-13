@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -20,6 +21,7 @@ import (
 	"geopulse/internal/config"
 	"geopulse/internal/crypto"
 	"geopulse/internal/jobs"
+	"geopulse/internal/maintenance"
 	"geopulse/internal/scheduler"
 	"geopulse/internal/store"
 	"geopulse/web"
@@ -52,6 +54,9 @@ type Server struct {
 	agents  *agents.Service
 	sched   *scheduler.Scheduler
 	alerts  *alerts.Engine
+	maint   *maintenance.Service
+
+	backupMu sync.Mutex
 }
 
 func New(o Options) (*Server, error) {
@@ -95,6 +100,7 @@ func New(o Options) (*Server, error) {
 		agents:  ag,
 		sched:   scheduler.New(o.Store, o.Box, jm, o.Logger),
 		alerts:  alerts.NewEngine(o.Store, o.Box, sender, o.Logger),
+		maint:   maintenance.New(o.Store, o.Box, o.Config.DataDir, o.Logger),
 	}, nil
 }
 
@@ -114,6 +120,9 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 	go s.sched.Loop(ctx)
 	go s.alerts.Loop(ctx)
+	if !s.cfg.DisableAgentPings { // tests run without background loops
+		go s.maint.Loop(ctx)
+	}
 	return nil
 }
 func (s *Server) Wait() { s.jobs.Wait() }
@@ -182,6 +191,10 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/admin/schedules/{id}/delete", s.adminDeleteSchedule)
 			r.Post("/api/schedules", s.apiSaveSchedule)
 			r.Post("/admin/alerts", s.adminSaveAlerts)
+			r.Post("/admin/data/retention", s.adminSaveRetention)
+			r.Post("/admin/data/cleanup", s.adminRunCleanup)
+			r.Get("/admin/backup", s.adminBackup)
+			r.Get("/admin/export/{name}", s.adminExport)
 			r.Post("/admin/alerts/test/{channel}", s.adminTestAlert)
 			r.Get("/admin/agents", func(w http.ResponseWriter, r *http.Request) {
 				http.Redirect(w, r, "/admin#agents", http.StatusSeeOther)
@@ -269,6 +282,8 @@ var flashMessages = map[string]string{
 	"schedule_deleted":    "Schedule deleted.",
 	"alerts_saved":        "Alert settings saved. Use the Test buttons to check each channel.",
 	"alert_test_sent":     "Test message sent. Check that it arrived.",
+	"retention_saved":     "Retention saved. The next cleanup (every 6 hours, or “Clean up now”) applies it.",
+	"cleanup_done":        "Cleanup finished — see “Last cleanup” below.",
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

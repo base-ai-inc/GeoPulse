@@ -1,5 +1,5 @@
-// Command geopulse-server runs the GeoPulse web UI, API and (in later phases)
-// the scheduler and worker pool.
+// Command geopulse-server runs the GeoPulse web UI and API, the job queue and
+// worker pool, the scheduler, the alert engine and the retention job.
 //
 //	geopulse-server                      serve (default)
 //	geopulse-server genkey               print a new GEOPULSE_MASTER_KEY
@@ -118,7 +118,7 @@ func serve() error {
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		IdleTimeout:       120 * time.Second,
-		// No WriteTimeout: SSE progress streams (phase 3) stay open.
+		// No WriteTimeout: SSE progress streams and backup downloads stay open.
 	}
 	errCh := make(chan error, 1)
 	go func() {

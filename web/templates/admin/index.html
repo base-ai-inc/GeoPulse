@@ -486,9 +486,77 @@
       </div>
     </section>
 
-    <section class="card" x-show="tab === 'data'" x-cloak>
-      <h2>Data {{template "phase" 10}}</h2>
-      <p class="muted">Retention for results and screenshots, JSON/CSV export and database backup download.</p>
+    {{$dv := .Data.Data}}
+    <section class="stack" x-show="tab === 'data'" x-cloak>
+      <div class="card">
+        <h2>What's stored</h2>
+        <dl class="kv">
+          <dt>Check results</dt><dd>{{num $dv.Stats.Results}}{{with $dv.Stats.Oldest}} <span class="muted small">· oldest {{ts (deref .)}}</span>{{end}}</dd>
+          <dt>Screenshots</dt><dd>{{num $dv.Stats.Screenshots}}</dd>
+          <dt>Runs</dt><dd>{{num $dv.Stats.Jobs}}</dd>
+          <dt>Alerts sent</dt><dd>{{num $dv.Stats.Alerts}}</dd>
+          <dt>Audit entries</dt><dd>{{num $dv.Stats.Audit}}</dd>
+          <dt>Database size</dt><dd>{{bytes $dv.Stats.DBBytes}}</dd>
+        </dl>
+      </div>
+
+      <div class="card" id="retention">
+        <h2>Retention</h2>
+        <p class="muted">A cleanup runs a minute after GeoView starts and then every 6 hours. It deletes check results, finished runs and sent alerts older than the first setting, and screenshot files older than the second (their results stay, without the picture). The audit log keeps {{$dv.AuditDays}} days. Expired sign-in sessions are removed too.</p>
+        <form method="post" action="/admin/data/retention" class="row">
+          <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+          <label>Keep results (days) <input type="number" name="results_days" min="{{$dv.MinResults}}" max="{{$dv.MaxResults}}" value="{{$dv.Retention.ResultsDays}}" required></label>
+          <label>Keep screenshots (days) <input type="number" name="screenshots_days" min="1" max="{{$dv.MaxResults}}" value="{{$dv.Retention.ScreenshotsDays}}" required></label>
+          <button class="btn primary" type="submit">Save retention</button>
+        </form>
+        <p class="muted small">Results: {{$dv.MinResults}}–{{$dv.MaxResults}} days. Screenshots can't be kept longer than results. The dashboard's 30-day charts need at least 30 days of results.</p>
+        <div class="row">
+          <form method="post" action="/admin/data/cleanup" x-data @submit="confirm('Delete everything older than the retention settings now?') || $event.preventDefault()">
+            <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+            <button class="btn" type="submit">Clean up now</button>
+          </form>
+          <span class="small">Last cleanup:
+          {{with $dv.Last}}
+            {{ts .At}}{{if .Manual}} (manual){{end}} ·
+            {{if .Error}}<span class="status status-fail">failed</span> {{.Error}}
+            {{else}}removed {{num .Counts.Results}} results, {{num .Counts.Screenshots}} screenshots, {{num .Counts.Jobs}} runs, {{num .Counts.Alerts}} alerts, {{num .Counts.Audit}} audit entries, {{num .Counts.Sessions}} sessions{{end}}
+          {{else}}not yet{{end}}
+          </span>
+        </div>
+      </div>
+
+      <div class="card" id="export">
+        <h2>Export</h2>
+        <p class="muted">Download check results as CSV (opens in Excel) or JSON (includes each check's full details). Targets export lists everything you monitor.</p>
+        <form method="get" class="row" x-data="{ days: '{{$dv.DefaultDays}}' }">
+          <label>Results from the last
+            <select x-model="days">
+              {{range $dv.ExportDays}}<option value="{{.}}" {{if eq . $dv.DefaultDays}}selected{{end}}>{{.}} {{if eq . 1}}day{{else}}days{{end}}</option>{{end}}
+              <option value="all">everything kept</option>
+            </select>
+          </label>
+          <a class="btn" :href="'/admin/export/results.csv?days=' + days" download>Results CSV</a>
+          <a class="btn" :href="'/admin/export/results.json?days=' + days" download>Results JSON</a>
+          <a class="btn" href="/admin/export/targets.csv" download>Targets CSV</a>
+          <a class="btn" href="/admin/export/targets.json" download>Targets JSON</a>
+        </form>
+      </div>
+
+      <div class="card" id="backup">
+        <h2>Backup</h2>
+        <p class="muted">Downloads a complete copy of the database, made safely while GeoView runs: targets, history, schedules, settings, accounts and the encrypted credentials. Screenshot files aren't included (they're in <code>data\screenshots</code>).</p>
+        <p><a class="btn primary" href="/admin/backup" download>Download backup</a></p>
+        <details>
+          <summary>How to restore a backup</summary>
+          <ol class="small">
+            <li>Stop GeoView: Ctrl+C in the “GeoView server” window.</li>
+            <li>In <code>D:\apps\GeoPulse\data</code>, rename <code>geopulse.db</code> to keep it, and delete <code>geopulse.db-wal</code> and <code>geopulse.db-shm</code> if they exist.</li>
+            <li>Copy the backup file into that folder and rename it <code>geopulse.db</code>.</li>
+            <li>Start GeoView again with <code>start.cmd</code>.</li>
+          </ol>
+          <p class="muted small"><strong>Keep the backup and your <code>.env</code> file safe.</strong> Credentials in the backup are encrypted with <code>GEOPULSE_MASTER_KEY</code> from <code>.env</code>; without that key they can't be read, so restore with the same <code>.env</code>. The backup also holds the account password hashes.</p>
+        </details>
+      </div>
     </section>
 
     <section x-show="tab === 'users'" class="stack">

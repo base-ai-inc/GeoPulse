@@ -127,6 +127,7 @@ legend { padding: 0 6px; font-weight: 600; }
   border-radius: 8px;
   cursor: pointer;
 }
+a.btn { text-decoration: none; display: inline-block; }
 .btn:hover:not(:disabled) { filter: brightness(.97); }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }

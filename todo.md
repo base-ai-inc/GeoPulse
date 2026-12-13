@@ -173,4 +173,13 @@ When I checked, Go, Docker and Python were not installed on this PC. I build and
 - [ ] **[now]** On **Targets**, paste a few of your TikTok, Vimeo, X or Instagram links, click **Add & resolve**, then **Check all**. Each gets an API result; profiles on X, Instagram and Vimeo say "reachability and render only".
 - [ ] Optional, for Twitch: create a Twitch app at dev.twitch.tv/console/apps (redirect URL `http://localhost`, category Analytics Tool), click **New Secret**, and paste the Client ID and Secret in **Admin → Credentials → Twitch app**. The instructions are also on that card. Without it, Twitch gets reachability and render only.
 - [ ] Instagram's API check uses your Meta app from phase 6. If Instagram results say the app is missing a feature, add **oEmbed Read** to the app.
-- [ ] Tell me "start phase 10" when you're happy. Phase 10 is hardening: retention jobs, backup and export, more tests, and a README pass.
+- [x] Tell me "start phase 10" when you're happy.
+
+## Phase 10: try data, export and backup
+
+- [ ] **[now]** Restart the server so it picks up phase 10: press Ctrl+C in the "GeoView server" window, then double-click `start.cmd`. Press Ctrl+F5 once on Admin. (If you haven't restarted the api-checker since phase 9, close that window too before running `start.cmd`.)
+- [ ] **[now]** Open **Admin → Data**. Check the retention settings: results are kept 90 days and screenshots 30 days by default. Change them if you want and click **Save retention**.
+- [ ] **[now]** Click **Download backup** and keep the file somewhere safe, away from this PC (a USB stick or cloud drive). Keep a copy of your `.env` file separately too: the backup's credentials can only be read with the `GEOPULSE_MASTER_KEY` in it.
+- [ ] Try **Results CSV** and open it in Excel.
+- [ ] Optional: make a habit of downloading a backup now and then (for example monthly).
+- [ ] Say "c-p" to commit and push phase 10 to GitHub.

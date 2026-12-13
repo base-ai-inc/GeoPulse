@@ -197,6 +197,7 @@ type adminData struct {
 	CheckTypes     []checkTypeOption
 	CronPresets    []struct{ Cron, Label string }
 	Alerts         alertsView
+	Data           dataView
 }
 
 func (s *Server) adminData(r *http.Request) (adminData, error) {
@@ -275,6 +276,9 @@ func (s *Server) adminData(r *http.Request) (adminData, error) {
 	if d.Alerts, err = s.alertsData(r); err != nil {
 		return d, err
 	}
+	if d.Data, err = s.dataView(r); err != nil {
+		return d, err
+	}
 	return d, nil
 }
 
@@ -308,6 +312,8 @@ func (s *Server) renderAdminWith(w http.ResponseWriter, r *http.Request, status 
 		d.Tab = "schedules"
 	case strings.HasPrefix(p, "/admin/alerts"):
 		d.Tab = "alerts"
+	case strings.HasPrefix(p, "/admin/data"):
+		d.Tab = "data"
 	case strings.HasPrefix(p, "/admin/password"), strings.HasPrefix(p, "/admin/viewer"):
 		d.Tab = "users"
 	default:
