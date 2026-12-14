@@ -14,11 +14,12 @@ if not exist .env (echo No .env file yet. Run: powershell -ExecutionPolicy Bypas
 
 "%CURL%" -s -o nul --max-time 2 http://127.0.0.1:8090/health && (echo api-checker already running.) || start "GeoView api-checker" %PS% checker
 "%CURL%" -s -o nul --max-time 2 http://127.0.0.1:8081/ && (echo agent already running.) || start "GeoView agent" %PS% agent
-"%CURL%" -s -o nul --max-time 2 http://localhost:8080/login && (echo server already running.) || start "GeoView server" %PS% run
+rem The page must say GeoView: another app answering on the port doesn't count.
+"%CURL%" -s --max-time 2 http://localhost:8088/login | findstr /c:"GeoView" >nul && (echo server already running.) || start "GeoView server" %PS% run
 
-echo Waiting for the server on http://localhost:8080 (the first start compiles, so it can take a minute)...
+echo Waiting for the server on http://localhost:8088 (the first start compiles, so it can take a minute)...
 for /l %%i in (1,1,120) do (
-    "%CURL%" -s -o nul --max-time 1 http://localhost:8080/login && goto ready
+    "%CURL%" -s --max-time 1 http://localhost:8088/login | findstr /c:"GeoView" >nul && goto ready
     "%SystemRoot%\System32\ping.exe" -n 2 127.0.0.1 >nul
 )
 echo The server did not answer within 2 minutes. Check the "GeoView server" window for errors.
@@ -26,5 +27,5 @@ pause
 exit /b 1
 
 :ready
-start "" http://localhost:8080/
+start "" http://localhost:8088/
 exit /b 0

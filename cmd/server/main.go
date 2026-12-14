@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"geopulse"
 	"log/slog"
 	"net"
 	"net/http"
@@ -27,7 +28,9 @@ import (
 	"geopulse/internal/store"
 )
 
-var version = "dev"
+// version is the semantic version from the VERSION file plus the git commit,
+// e.g. "1.0.0 (91438f2)". See version.go at the repository root.
+var version = geopulse.Info().String()
 
 func main() {
 	cmd := "serve"
@@ -101,7 +104,7 @@ func serve() error {
 		return err
 	}
 
-	srv, err := server.New(server.Options{Config: cfg, Store: st, Box: box, Logger: log, Version: version})
+	srv, err := server.New(server.Options{Config: cfg, Store: st, Box: box, Logger: log, Build: geopulse.Info()})
 	if err != nil {
 		return err
 	}
@@ -238,7 +241,7 @@ func healthcheck() error {
 	_ = config.LoadDotEnv(".env")
 	addr := os.Getenv("GEOPULSE_ADDR")
 	if addr == "" {
-		addr = ":8080"
+		addr = ":8088"
 	}
 	_, port, err := net.SplitHostPort(addr)
 	if err != nil {

@@ -168,6 +168,7 @@ func (s *Server) targetsPage(w http.ResponseWriter, r *http.Request) {
 // ---------- admin ----------
 
 type adminData struct {
+	Build          string // full version, e.g. "1.0.0 (91438f2)"
 	Users          []store.User
 	Viewer         *store.User
 	Audit          []store.AuditEntry
@@ -203,6 +204,7 @@ type adminData struct {
 func (s *Server) adminData(r *http.Request) (adminData, error) {
 	var d adminData
 	var err error
+	d.Build = s.build.String()
 	if d.Users, err = s.st.ListUsers(r.Context()); err != nil {
 		return d, err
 	}

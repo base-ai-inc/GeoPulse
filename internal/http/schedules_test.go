@@ -143,7 +143,7 @@ func TestAlertsAdmin(t *testing.T) {
 	}
 	res = postForm(t, c, e.srv.URL+"/admin/alerts", csrf, url.Values{
 		"smtp_host": {"smtp.gmail.com"}, "smtp_port": {"587"}, "smtp_user": {"me@example.com"}, "smtp_password": {"abcd efgh ijkl mnop"},
-		"smtp_from": {"me@example.com"}, "smtp_to": {"me@example.com"}, "discord_url": {hook}, "base_url": {"http://localhost:8080/"},
+		"smtp_from": {"me@example.com"}, "smtp_to": {"me@example.com"}, "discord_url": {hook}, "base_url": {"http://localhost:8088/"},
 		"private": {"on"}, "render_failed": {"on"}, "render_regions": {"3"}, "send_clears": {"on"}})
 	if res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("save: %d %s", res.StatusCode, body(t, res))

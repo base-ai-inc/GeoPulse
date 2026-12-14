@@ -1,5 +1,6 @@
 # GeoPulse local stack. Start with `make dev` or `.\scripts\dev.ps1 dev`.
 # server + api-checker + a local region agent (region "local").
+# make / dev.ps1 set GEOPULSE_VERSION (from VERSION) and GEOPULSE_COMMIT.
 name: geopulse
 
 services:
@@ -8,7 +9,7 @@ services:
       context: .
       dockerfile: deploy/server.Dockerfile
       args:
-        VERSION: ${GEOPULSE_VERSION:-dev}
+        COMMIT: ${GEOPULSE_COMMIT:-}
     env_file: .env
     environment:
       GEOPULSE_DATA_DIR: /data
@@ -16,7 +17,7 @@ services:
       GEOPULSE_API_CHECKER_URL: http://api-checker:8090
       GEOPULSE_LOCAL_AGENT_URL: http://agent:8081
     ports:
-      - "127.0.0.1:8080:8080" # bound to localhost only
+      - "127.0.0.1:8088:8088" # bound to localhost only
     volumes:
       - geopulse-data:/data
     depends_on:
@@ -38,7 +39,7 @@ services:
       context: .
       dockerfile: deploy/agent.Dockerfile
       args:
-        VERSION: ${GEOPULSE_VERSION:-dev}
+        COMMIT: ${GEOPULSE_COMMIT:-}
     environment:
       GEOPULSE_AGENT_SECRET: ${GEOPULSE_AGENT_SECRET:?set GEOPULSE_AGENT_SECRET in .env (.\scripts\dev.ps1 init)}
       GEOPULSE_AGENT_REGION: auto  # region follows the public IP country: local-us, local-de while a VPN is on

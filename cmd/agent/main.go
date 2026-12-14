@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"geopulse"
 	"log/slog"
 	"net/http"
 	"os"
@@ -21,7 +22,9 @@ import (
 	"geopulse/internal/config"
 )
 
-var version = "dev"
+// version is the semantic version from the VERSION file plus the git commit,
+// e.g. "1.0.0 (91438f2)". See version.go at the repository root.
+var version = geopulse.Info().String()
 
 func main() {
 	if len(os.Args) > 1 {

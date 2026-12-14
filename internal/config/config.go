@@ -39,7 +39,7 @@ func Load() (*Config, error) {
 	_ = LoadDotEnv(".env")
 
 	c := &Config{
-		Addr:          env("GEOPULSE_ADDR", ":8080"),
+		Addr:          env("GEOPULSE_ADDR", ":8088"),
 		DataDir:       env("GEOPULSE_DATA_DIR", "data"),
 		AdminUser:     env("GEOPULSE_ADMIN_USER", "admin"),
 		AdminPassword: os.Getenv("GEOPULSE_ADMIN_PASSWORD"),

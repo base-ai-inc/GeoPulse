@@ -1,0 +1,33 @@
+# Changelog
+
+All notable changes to GeoView (GeoPulse) are listed here. Versions follow
+[Semantic Versioning](https://semver.org/): MAJOR for changes that need you to
+do something on upgrade (a config or data migration you must run, a removed
+feature), MINOR for new features, PATCH for fixes. The current version is in
+the `VERSION` file.
+
+## [Unreleased]
+
+Nothing yet.
+
+## [1.0.0] - 2026-12-12
+
+First complete release: all ten phases of the build plan.
+
+- **Wall:** multi-view wall at `/` using each site's own embedded player.
+- **Monitoring:** targets from pasted URLs (YouTube, Facebook, Instagram,
+  TikTok, Vimeo, X, Twitch), YouTube Data API and Meta Graph checks, region
+  restriction matrix, oEmbed and Twitch Helix checks.
+- **Runs:** job queue with per-platform token buckets and a re-check floor
+  (15 minutes by default, never below 5).
+- **Region agents:** local agent and Fly.io agents, HMAC-signed requests,
+  reachability and screenshot render checks.
+- **Dashboard, schedules and alerts:** world map and charts, cron schedules,
+  email, Discord and Slack alerts.
+- **Hardening:** retention job, CSV/JSON export, database backup download,
+  audit log, tests across Go, Python and Node.
+- **Schedules:** "Every 12 hours" preset.
+- **Port 8088:** the server listens on 8088 by default (8080 clashed with
+  another local app); `start.cmd` checks it is GeoView answering.
+- **Versioning:** `VERSION` file, build commit shown in the footer, Admin,
+  `/healthz`, `version` commands and on region agents.

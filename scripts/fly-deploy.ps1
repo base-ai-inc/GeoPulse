@@ -80,8 +80,10 @@ if ($LASTEXITCODE -ne 0) { throw "Setting the secret failed." }
 
 # 3. Build the image (on Fly's builders, no local Docker needed) and deploy.
 Write-Host "Deploying (first build takes a few minutes)..."
+$commit = ""
+try { $commit = "$(git rev-parse --short=7 HEAD 2>$null)".Trim() } catch { }
 & $fly deploy . --config deploy/fly.toml --dockerfile deploy/agent.Dockerfile --app $App `
-    --primary-region $Regions[0] --ha=false --remote-only --yes
+    --build-arg "COMMIT=$commit" --primary-region $Regions[0] --ha=false --remote-only --yes
 if ($LASTEXITCODE -ne 0) { throw "fly deploy failed." }
 
 # 4. Exactly one Machine in each region.

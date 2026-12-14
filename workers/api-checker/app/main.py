@@ -15,6 +15,7 @@ import logging
 import os
 import re
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
@@ -27,7 +28,18 @@ from .facebook import Facebook, FacebookError
 from .platforms import OEmbed, PlatformError, Twitch, host_ok
 from .youtube import YouTube, YouTubeError
 
-VERSION = os.getenv("GEOPULSE_VERSION", "dev")
+def _version() -> str:
+    """GEOPULSE_VERSION (set by dev.ps1, make and docker compose), else the
+    repository's VERSION file when run from a checkout, else "dev"."""
+    if v := os.getenv("GEOPULSE_VERSION", "").strip():
+        return v
+    try:
+        return (Path(__file__).resolve().parents[3] / "VERSION").read_text().strip() or "dev"
+    except (OSError, IndexError):
+        return "dev"
+
+
+VERSION = _version()
 
 # httpx logs full request lines at INFO; keep it quiet.
 logging.getLogger("httpx").setLevel(logging.WARNING)

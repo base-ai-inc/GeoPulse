@@ -1,5 +1,5 @@
 # GeoPulse task runner for Windows (mirrors the Makefile).
-# Usage:  .\scripts\dev.ps1 <dev|down|run|checker|agent|test|build|genkey|tidy|init>
+# Usage:  .\scripts\dev.ps1 <dev|down|run|checker|agent|test|build|version|genkey|tidy|init>
 param([Parameter(Position = 0)][string]$Task = "help")
 
 $ErrorActionPreference = "Stop"
@@ -17,6 +17,28 @@ function Read-EnvValue([string]$Name) {
     }
     return ""
 }
+
+# The version lives in the VERSION file (Go embeds it; see version.go). Go can't
+# read the git commit under `go run` or in Docker, so it's passed at link time.
+$Version = (Get-Content (Join-Path $Root "VERSION") -TotalCount 1).Trim()
+function Get-Commit {
+    $ErrorActionPreference = "Continue"
+    if (-not (Get-Command git -ErrorAction SilentlyContinue)) { return "" }
+    $c = git rev-parse --short=7 HEAD 2>$null
+    if ($LASTEXITCODE -ne 0) { return "" }
+    return "$c".Trim()
+}
+function Get-GoLdflags {
+    $ErrorActionPreference = "Continue"
+    $commit = Get-Commit
+    # Never empty: Windows PowerShell drops an empty argument after -ldflags.
+    $flags = "-X geopulse.Commit=$commit"
+    if (-not $commit) { return $flags }
+    if (git status --porcelain --untracked-files=no 2>$null) { $flags += " -X geopulse.Modified=true" }
+    return $flags
+}
+$env:GEOPULSE_VERSION = $Version        # read by the api-checker and docker compose
+$env:GEOPULSE_COMMIT = Get-Commit       # docker compose build arg
 
 function Initialize-CheckerVenv {
     if (-not (Test-Path $VenvPy)) {
@@ -49,7 +71,7 @@ function Find-Browser {
 switch ($Task) {
     "dev"    { docker compose up --build }
     "down"   { docker compose down }
-    "run"    { go run ./cmd/server }
+    "run"    { go run -ldflags (Get-GoLdflags) ./cmd/server }
     "checker" {
         # Runs the api-checker locally on 127.0.0.1:8090 (for `run` without Docker).
         Initialize-CheckerVenv
@@ -69,7 +91,7 @@ switch ($Task) {
         $env:GEOPULSE_AGENT_REGION = "auto"  # region follows this PC's IP country (VPN testing)
         # Lets a job ask for a visible browser window (media stays blocked).
         $env:GEOPULSE_AGENT_ALLOW_HEADED = "1"
-        go run ./cmd/agent
+        go run -ldflags (Get-GoLdflags) ./cmd/agent
     }
     "test"   {
         go test ./...
@@ -82,9 +104,12 @@ switch ($Task) {
     }
     "build"  {
         $env:CGO_ENABLED = "0"
-        go build -trimpath -ldflags="-s -w" -o bin/geopulse-server.exe ./cmd/server
-        go build -trimpath -ldflags="-s -w" -o bin/geopulse-agent.exe ./cmd/agent
+        $flags = "-s -w " + (Get-GoLdflags)
+        go build -trimpath -ldflags="$flags" -o bin/geopulse-server.exe ./cmd/server
+        go build -trimpath -ldflags="$flags" -o bin/geopulse-agent.exe ./cmd/agent
+        Write-Host "Built GeoView $Version into bin\"
     }
+    "version" { go run -ldflags (Get-GoLdflags) ./cmd/server version }
     "genkey" { go run ./cmd/server genkey }
     "tidy"   { go mod tidy }
     "init"   {
@@ -116,5 +141,5 @@ switch ($Task) {
         if ($added) { Write-Host ("Added to your existing .env: " + ($added -join ", ")) }
         else { Write-Host ".env already has everything - leaving it alone." }
     }
-    default  { Write-Host "Tasks: dev, down, run, checker, agent, test, build, genkey, tidy, init" }
+    default  { Write-Host "Tasks: dev, down, run, checker, agent, test, build, version, genkey, tidy, init" }
 }

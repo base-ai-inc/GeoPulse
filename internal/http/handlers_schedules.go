@@ -22,6 +22,7 @@ import (
 var cronPresets = []struct{ Cron, Label string }{
 	{"0 * * * *", "Every hour"},
 	{"0 */6 * * *", "Every 6 hours"},
+	{"0 */12 * * *", "Every 12 hours (00:00 and 12:00)"},
 	{"0 9 * * *", "Every day at 09:00"},
 	{"0 9 * * 1-5", "Weekdays at 09:00"},
 	{"0 9 * * 1", "Mondays at 09:00"},

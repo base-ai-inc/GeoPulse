@@ -1,7 +1,7 @@
 {{define "content"}}
 <div class="page-head">
   <h1>Admin</h1>
-  <p class="muted">Wall layout, credentials, limits and users.</p>
+  <p class="muted">Wall layout, credentials, limits and users. <span class="small" title="Version and git commit of this server">GeoView {{.Data.Build}}</span></p>
 </div>
 
 <div class="admin" data-tab="{{.Data.Tab}}" x-data="{ tab: (location.hash.slice(1) || $el.dataset.tab) }"
@@ -442,7 +442,7 @@
             {{if $a.SlackHint}}<label class="check small"><input type="checkbox" name="slack_clear"> Remove Slack webhook</label>{{end}}
           </fieldset>
           <label class="narrow">GeoView address for links in messages
-            <input name="base_url" value="{{$a.BaseURL}}" placeholder="http://localhost:8080">
+            <input name="base_url" value="{{$a.BaseURL}}" placeholder="http://localhost:8088">
           </label>
         </div>
         <div class="card stack">

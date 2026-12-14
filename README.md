@@ -75,13 +75,13 @@ These rules are enforced in code, not only described here.
    If PowerShell says "running scripts is disabled on this system", run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or call the script as `powershell -ExecutionPolicy Bypass -File .\scripts\dev.ps1 init`.
    Open `.env` and set `GEOPULSE_ADMIN_PASSWORD` (at least 10 characters, with at least one number and one special character). **Back up `GEOPULSE_MASTER_KEY`.** Without it, stored API keys and tokens can't be decrypted.
 3. Run GeoPulse:
-   - **With Docker:** `make dev`, or `.\scripts\dev.ps1 dev` if you don't have make. This starts the server, the api-checker and a local region agent. Then open http://localhost:8080.
+   - **With Docker:** `make dev`, or `.\scripts\dev.ps1 dev` if you don't have make. This starts the server, the api-checker and a local region agent. Then open http://localhost:8088.
    - **Without Docker, one step:** double-click `start.cmd` in the project folder (or run `.\start.cmd`). It opens the api-checker, agent and server in three windows and opens your browser once the server answers. If GeoView is already running it just opens the browser. Stop a service with Ctrl+C in its window.
    - **Without Docker, by hand:** run each command in its own terminal:
      ```powershell
      .\scripts\dev.ps1 checker    # api-checker on 127.0.0.1:8090 (creates a Python venv the first time)
      .\scripts\dev.ps1 agent      # region agent on 127.0.0.1:8081, renders with your installed Edge
-     .\scripts\dev.ps1 run        # server on http://localhost:8080
+     .\scripts\dev.ps1 run        # server on http://localhost:8088
      ```
      The database goes in `.\data\geopulse.db`.
 4. Sign in with the admin username and password from `.env`. If you left the password empty, a generated one is printed in the server log once.
@@ -115,7 +115,7 @@ Change the paths if the project lives elsewhere. Remove it with `Unregister-Sche
 | `GEOPULSE_AGENT_SECRET` | — (required for regional checks) | HMAC secret shared by the server and every region agent, 32+ characters. Without it regional checks are skipped. |
 | `GEOPULSE_LOCAL_AGENT_URL` | — | The agent on this machine, registered automatically as "Local agent". `http://127.0.0.1:8081` for `dev.ps1 agent`; Docker Compose sets `http://agent:8081`. |
 | `GEOPULSE_SECURE_COOKIES` | `false` | Set to `true` when the server is behind HTTPS. |
-| `GEOPULSE_ADDR` | `:8080` | |
+| `GEOPULSE_ADDR` | `:8088` | 8088 rather than the common 8080, which other local apps often take |
 | `GEOPULSE_DATA_DIR` | `data` | The SQLite database and render screenshots (`screenshots/YYYY-MM/`). |
 | `GEOPULSE_SESSION_TTL_HOURS` | `168` | |
 
@@ -365,6 +365,23 @@ All of it is under **Admin → Data**, admin only.
 
 This runs the Go tests (`go test ./...`), the api-checker tests (pytest) and the render-worker tests (node). None of them need a live key, a browser or network access: platform APIs are replaced by recorded responses. They cover input detection for every URL format, the regionRestriction → country matrix, the token bucket, the re-check floor, HMAC signing and replay protection, schedules, alert rules and delivery, retention, export and backup, plus the pages and forms end to end against a test server.
 
+## Versioning
+
+The version is in the `VERSION` file (Semantic Versioning: MAJOR.MINOR.PATCH) and is the only place it's set. Go embeds it into the server and agent, and the api-checker reads it too. The git commit is added at build time, so a build reads like `1.0.0 (91438f2)`, with `, modified` when it was built from uncommitted changes.
+
+Where to see it: the page footer (`v1.0.0`), the Admin page header (version and commit), `/healthz` (version only, since that page is public), the region agents table in Admin, and on the command line:
+
+```powershell
+.\scripts\dev.ps1 version     # or: make version
+```
+
+To release a new version:
+
+1. Change `VERSION` (for example `1.0.0` → `1.1.0` for a new feature, `1.0.1` for a fix).
+2. Move the notes under `[Unreleased]` in `CHANGELOG.md` to a new heading with the version and date.
+3. Commit, then tag it: `git tag -a v1.1.0 -m "GeoView 1.1.0"` and `git push origin main --tags`.
+4. Restart the server and agent (and redeploy the Fly agents) so they report the new version.
+
 ## Layout
 
 ```
@@ -382,6 +399,7 @@ internal/checks       platform checks, geo matrix, issue classification, re-chec
 internal/jobs         job queue, worker pool, token-bucket rate limits, progress events
 internal/scheduler    cron schedules that start runs
 internal/alerts       alert rules and email, Discord and Slack delivery
+version.go            version from the VERSION file plus the git commit
 internal/maintenance  retention job (old results, screenshots, runs, alerts, sessions)
 internal/wall         GeoView wall: grid config, link → embedded-player conversion
 internal/agentproto   server ↔ agent messages and HMAC signing

@@ -135,7 +135,7 @@ func TestEngine(t *testing.T) {
 	}
 	m := e.snd.got[0].msg
 	if m.Subject != "GeoView alert: 2 new problems" || !strings.Contains(m.Body, "[Private] Launch trailer") ||
-		!strings.Contains(m.Body, "Blocked in 1 country (DE)") || !strings.Contains(m.Body, "http://localhost:8080/targets/") {
+		!strings.Contains(m.Body, "Blocked in 1 country (DE)") || !strings.Contains(m.Body, "http://localhost:8088/targets/") {
 		t.Errorf("message %+v", m)
 	}
 

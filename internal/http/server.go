@@ -4,6 +4,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"geopulse"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -32,7 +33,7 @@ type Options struct {
 	Store   *store.Store
 	Box     *crypto.Box
 	Logger  *slog.Logger
-	Version string
+	Build   geopulse.Build  // version shown in the footer, Admin and /healthz
 	Assets  fs.FS           // defaults to the embedded web.FS
 	Checker *checker.Client // defaults to cfg.APICheckerURL / cfg.CheckerToken
 	Sender  alerts.Sender   // defaults to email + webhooks over the network
@@ -47,7 +48,7 @@ type Server struct {
 	views   *renderer
 	static  fs.FS
 	limiter *auth.FailureLimiter
-	version string
+	build   geopulse.Build
 	checker *checker.Client
 	yt      *checks.Service
 	jobs    *jobs.Manager
@@ -93,7 +94,7 @@ func New(o Options) (*Server, error) {
 		views:   views,
 		static:  static,
 		limiter: auth.NewFailureLimiter(10, 15*time.Minute),
-		version: o.Version,
+		build:   o.Build,
 		checker: cli,
 		yt:      yt,
 		jobs:    jm,
@@ -135,7 +136,7 @@ func (s *Server) Handler() http.Handler {
 	r.Use(securityHeaders)
 
 	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "version": s.version})
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "version": s.build.Version})
 	})
 	r.Handle("/static/*", http.StripPrefix("/static/", staticCache(http.FileServer(http.FS(s.static)))))
 
@@ -229,7 +230,7 @@ func (s *Server) page(r *http.Request, title, active string, data any) PageData 
 		User:    auth.FromContext(r.Context()),
 		CSRF:    s.auth.CSRFToken(r),
 		Flash:   flashMessages[r.URL.Query().Get("ok")],
-		Version: s.version,
+		Version: s.build.Version,
 		Data:    data,
 	}
 }

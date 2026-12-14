@@ -45,7 +45,7 @@ When I checked, Go, Docker and Python were not installed on this PC. I build and
   3. Go to **Credentials → Create credentials → API key**.
   4. Restrict the key to **YouTube Data API v3**.
 - [ ] **[now]** Start GeoPulse:
-  - Docker: `.\scripts\dev.ps1 dev`, then open http://localhost:8080
+  - Docker: `.\scripts\dev.ps1 dev`, then open http://localhost:8088
   - No Docker: run each command in its own terminal:
     ```powershell
     .\scripts\dev.ps1 checker

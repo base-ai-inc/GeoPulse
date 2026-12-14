@@ -71,7 +71,7 @@ type Config struct {
 }
 
 func DefaultConfig() Config {
-	return Config{SMTP: SMTP{Port: 587}, BaseURL: "http://localhost:8080",
+	return Config{SMTP: SMTP{Port: 587}, BaseURL: "http://localhost:8088",
 		Unavailable: true, Private: true, RegionBlocked: true, EmbedDisabled: true,
 		RenderFailed: true, RenderRegions: 2, TokenExpiring: true, SendClears: true}
 }
