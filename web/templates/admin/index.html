@@ -1,7 +1,9 @@
 {{define "content"}}
 <div class="page-head">
-  <h1>Admin</h1>
-  <p class="muted">Wall layout, credentials, limits and users. <span class="small" title="Version and git commit of this server">GeoView {{.Data.Build}}</span></p>
+  <h1 class="with-badge">Admin
+    <span class="badge badge-version" title="GeoView version{{with .Data.Build.Commit}}, built from git commit {{.}}{{end}}{{if .Data.Build.Modified}} with uncommitted changes{{end}}">Version {{.Data.Build.Version}}{{with .Data.Build.Commit}} · build {{.}}{{end}}{{if .Data.Build.Modified}} · modified{{end}}</span>
+  </h1>
+  <p class="muted">Wall layout, credentials, limits and users.</p>
 </div>
 
 <div class="admin" data-tab="{{.Data.Tab}}" x-data="{ tab: (location.hash.slice(1) || $el.dataset.tab) }"

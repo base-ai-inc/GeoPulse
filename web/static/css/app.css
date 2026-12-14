@@ -199,6 +199,8 @@ a.btn { text-decoration: none; display: inline-block; }
 .badge-x { background: #e9e9e9; color: #1a1a1a; }
 .badge-instagram { background: #fbe6f1; color: #a0215f; }
 .badge-twitch { background: #efe7fc; color: #5b2bb0; }
+.with-badge { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.badge-version { font-size: .8rem; font-weight: 600; padding: 3px 10px; border: 1px solid var(--border); color: var(--muted); font-variant-numeric: tabular-nums; }
 .badge-error { background: var(--st-fail-bg); color: var(--st-fail); }
 @media (prefers-color-scheme: dark) {
   .badge-youtube { background: #3d1c1c; color: #f5a3a3; }

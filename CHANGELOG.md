@@ -8,7 +8,8 @@ the `VERSION` file.
 
 ## [Unreleased]
 
-Nothing yet.
+- Version badge next to the Admin heading (version, build commit, and
+  "modified" for uncommitted changes).
 
 ## [1.0.0] - 2026-12-12
 

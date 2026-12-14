@@ -21,7 +21,7 @@ func TestVersionShown(t *testing.T) {
 
 	login(t, e, c, "admin")
 	res, _ = c.Get(e.srv.URL + "/admin")
-	if p := body(t, res); !strings.Contains(p, "GeoView 9.9.9 (abc1234)") {
-		t.Error("admin header lacks the full build version")
+	if p := body(t, res); !strings.Contains(p, "Version 9.9.9 · build abc1234") {
+		t.Error("admin heading lacks the version badge")
 	}
 }
