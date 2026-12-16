@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -170,6 +171,7 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/api/jobs/{id}/events", s.apiJobEvents)
 			r.Get("/screenshots/{id}", s.screenshot)
 			r.Get("/api/schedules/preview", s.apiSchedulePreview)
+			r.Get("/partials/location", s.locationPartial)
 		})
 
 		r.Group(func(r chi.Router) {
@@ -224,14 +226,20 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) page(r *http.Request, title, active string, data any) PageData {
+	u := auth.FromContext(r.Context())
+	var loc *locationView
+	if u != nil {
+		loc = s.localLocation(r.Context(), u.IsAdmin())
+	}
 	return PageData{
-		Title:   title,
-		Active:  active,
-		User:    auth.FromContext(r.Context()),
-		CSRF:    s.auth.CSRFToken(r),
-		Flash:   flashMessages[r.URL.Query().Get("ok")],
-		Version: s.build.Version,
-		Data:    data,
+		Location: loc,
+		Title:    title,
+		Active:   active,
+		User:     u,
+		CSRF:     s.auth.CSRFToken(r),
+		Flash:    flashMessages[r.URL.Query().Get("ok")],
+		Version:  s.build.Version,
+		Data:     data,
 	}
 }
 
@@ -324,7 +332,7 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		start := time.Now()
 		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 		next.ServeHTTP(ww, r)
-		if r.URL.Path == "/healthz" || len(r.URL.Path) > 7 && r.URL.Path[:8] == "/static/" {
+		if r.URL.Path == "/healthz" || r.URL.Path == "/partials/location" || strings.HasPrefix(r.URL.Path, "/static/") {
 			return
 		}
 		s.log.Info("http", "method", r.Method, "path", r.URL.Path, "status", ww.Status(),

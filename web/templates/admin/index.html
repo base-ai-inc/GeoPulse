@@ -275,6 +275,26 @@
           </tbody>
         </table>
       </div>
+      <div class="card" id="location-history">
+        <h2>Location history</h2>
+        <p class="muted">Each time the local agent's location changes (you switch the VPN, or turn it off), it's recorded here and in the audit log. Kept for 365 days; the last {{len .Data.Locations}} are shown.</p>
+        <table class="table">
+          <thead><tr><th>Connected</th><th>Location</th><th>Region</th><th>For</th><th>IP</th></tr></thead>
+          <tbody>
+          {{range .Data.Locations}}
+            <tr>
+              <td>{{ts .At}}</td>
+              <td><strong>{{.To}}</strong>{{with .From}}<br><span class="small muted">from {{.}}</span>{{end}}</td>
+              <td><code>{{.Region}}</code></td>
+              <td>{{.For}}{{if .Current}} <span class="badge badge-version">now</span>{{end}}</td>
+              <td><code class="small">{{dash .IP}}</code></td>
+            </tr>
+          {{else}}
+            <tr><td colspan="5" class="muted">Nothing recorded yet. The current location is recorded within a minute of the server starting, then every change after that.</td></tr>
+          {{end}}
+          </tbody>
+        </table>
+      </div>
       <div class="card" id="vpn">
         <h2>Test from another country with a VPN</h2>
         <p class="muted">The local agent runs on this PC, so it checks from wherever your internet connection appears to be. Switch your VPN app to another country and the agent follows: its region becomes <code>local-</code> plus the country code (for example <code>local-de</code> for Germany), and every check it runs is filed under that country.</p>

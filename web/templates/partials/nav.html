@@ -9,6 +9,7 @@
       <a href="/targets" {{if eq .Active "targets"}}aria-current="page"{{end}}>Targets</a>
       {{if .User.IsAdmin}}<a href="/admin" {{if eq .Active "admin"}}aria-current="page"{{end}}>Admin</a>{{end}}
     </nav>
+    {{with .Location}}{{template "location-badge" .}}{{end}}
     <form class="whoami" method="post" action="/logout">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <span class="muted">{{.User.Username}} · {{.User.Role}}</span>
@@ -17,3 +18,9 @@
   </div>
 </header>
 {{end}}
+
+{{/* Where this PC's connection appears to be (the local agent follows the
+     VPN). Re-fetched every minute so a VPN switch shows without a reload. */}}
+{{define "location-badge"}}{{if .Admin}}<a href="/admin#agents" id="location-badge" class="loc-badge{{if not .Known}} unknown{{end}}" hx-get="/partials/location" hx-trigger="every 60s" hx-swap="outerHTML" title="{{template "location-title" .}}">{{template "location-text" .}}</a>{{else}}<span id="location-badge" class="loc-badge{{if not .Known}} unknown{{end}}" hx-get="/partials/location" hx-trigger="every 60s" hx-swap="outerHTML" title="{{template "location-title" .}}">{{template "location-text" .}}</span>{{end}}{{end}}
+{{define "location-text"}}<span class="loc-dot" aria-hidden="true"></span>VPN: {{if .Known}}{{with .City}}{{.}}, {{end}}{{.Country}}{{else}}{{.Reason}}{{end}}{{end}}
+{{define "location-title"}}Where this PC's internet connection appears to be (follows your VPN; your home location when the VPN is off). Checks from this PC are filed under {{.Region}}. Updates every minute.{{end}}

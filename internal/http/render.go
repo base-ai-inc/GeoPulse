@@ -17,14 +17,15 @@ import (
 
 // PageData is passed to every full-page template.
 type PageData struct {
-	Title   string
-	Active  string
-	User    *store.Session
-	CSRF    string
-	Flash   string
-	Error   string
-	Version string
-	Data    any
+	Title    string
+	Active   string
+	User     *store.Session
+	CSRF     string
+	Flash    string
+	Error    string
+	Version  string
+	Location *locationView // top-bar location of the local agent (signed-in pages)
+	Data     any
 }
 
 var pages = []string{

@@ -173,6 +173,7 @@ type adminData struct {
 	Users          []store.User
 	Viewer         *store.User
 	Audit          []store.AuditEntry
+	Locations      []locationRow // local agent's VPN location history, newest first
 	FloorRecheck   int
 	MaxConcurrency int
 	Limits         store.Limits
@@ -215,6 +216,9 @@ func (s *Server) adminData(r *http.Request) (adminData, error) {
 		}
 	}
 	if d.Audit, err = s.st.ListAudit(r.Context(), 100); err != nil {
+		return d, err
+	}
+	if d.Locations, err = s.locationHistory(r.Context()); err != nil {
 		return d, err
 	}
 	d.FloorRecheck, d.MaxConcurrency = store.RecheckFloorMinutes, store.MaxConcurrency

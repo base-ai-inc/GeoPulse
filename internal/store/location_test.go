@@ -1,0 +1,70 @@
+package store
+
+import (
+	"context"
+	"path/filepath"
+	"testing"
+)
+
+func TestLocationHistory(t *testing.T) {
+	ctx := context.Background()
+	dbPath := filepath.Join(t.TempDir(), "t.db")
+	st, err := Open(ctx, dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	local, _ := st.CreateAgent(ctx, "Local agent", "http://127.0.0.1:8081", "local", false)
+	fly, _ := st.CreateAgent(ctx, "Fly lhr", "https://x.fly.dev", "lhr", true)
+
+	seen := func(id int64, region, country, city, ip string) {
+		t.Helper()
+		if err := st.MarkAgentSeen(ctx, id, &AgentHealth{Region: region, Country: country, City: city, PublicIP: ip}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seen(local, "local-gb", "GB", "London", "203.0.113.1") // first location
+	seen(local, "local-gb", "GB", "London", "203.0.113.1") // same: nothing new
+	seen(local, "local-us", "US", "Denver", "203.0.113.2") // VPN switched
+	seen(local, "local-us", "US", "Denver", "203.0.113.3") // new IP, same place: not a move
+	seen(local, "local-us", "US", "Chicago", "203.0.113.4")
+	seen(fly, "lhr", "GB", "London", "198.51.100.1") // fixed agents aren't tracked
+	_ = st.MarkAgentSeen(ctx, local, nil)            // a check without location data
+
+	h, err := st.LocationHistory(ctx, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []struct{ from, to, region string }{
+		{"Denver, US", "Chicago, US", "local-us"},
+		{"London, GB", "Denver, US", "local-us"},
+		{"", "London, GB", "local-gb"},
+	}
+	if len(h) != len(want) {
+		t.Fatalf("history = %+v", h)
+	}
+	for i, w := range want {
+		if h[i].From != w.from || h[i].To != w.to || h[i].Region != w.region || h[i].Agent != "Local agent" {
+			t.Errorf("entry %d = %+v, want %+v", i, h[i], w)
+		}
+	}
+	if h[1].IP != "203.0.113.2" || h[1].FromRegion != "local-gb" {
+		t.Errorf("entry 1 = %+v", h[1])
+	}
+
+	// A restart with an agent that has a location but no history yet (it was
+	// set before history existed): its current place becomes the start.
+	_, _ = st.DB.ExecContext(ctx, `DELETE FROM audit_log`)
+	st.Close()
+	st2, err := Open(ctx, filepath.Join(filepath.Dir(dbPath), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st2.Close()
+	for i := 0; i < 2; i++ {
+		_ = st2.MarkAgentSeen(ctx, local, &AgentHealth{Region: "local-us", Country: "US", City: "Chicago"})
+	}
+	h, _ = st2.LocationHistory(ctx, 10)
+	if len(h) != 1 || h[0].From != "" || h[0].To != "Chicago, US" {
+		t.Fatalf("after restart: %+v", h)
+	}
+}

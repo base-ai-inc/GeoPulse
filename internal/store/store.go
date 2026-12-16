@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -19,6 +20,9 @@ var ErrNotFound = errors.New("not found")
 
 type Store struct {
 	DB *sql.DB
+
+	seenMu         sync.Mutex // serialises location updates (MarkAgentSeen)
+	historyChecked sync.Map   // agent ID → true once its location history start was checked
 }
 
 // Open creates the parent directory if needed, opens the database with WAL,

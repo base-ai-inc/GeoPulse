@@ -8,6 +8,10 @@ the `VERSION` file.
 
 ## [Unreleased]
 
+- "VPN: London, GB" location badge in the top bar: where this PC's connection
+  appears to be (the local agent follows the VPN), refreshed every minute.
+- Location history in Admin → Region agents (and the audit log): when each
+  VPN location was connected and for how long.
 - Version badge next to the Admin heading (version, build commit, and
   "modified" for uncommitted changes).
 

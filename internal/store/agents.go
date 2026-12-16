@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strings"
 )
@@ -119,10 +120,92 @@ func (s *Store) MarkAgentSeen(ctx context.Context, id int64, h *AgentHealth) err
 		_, err := s.DB.ExecContext(ctx, `UPDATE agents SET status = 'online', last_error = '', last_seen_at = ? WHERE id = ?`, now(), id)
 		return err
 	}
+	// Serialised so two pings at once can't both see the old location and
+	// log the same move twice.
+	s.seenMu.Lock()
+	defer s.seenMu.Unlock()
+	var name, oldRegion, oldCountry, oldCity string
+	_ = s.DB.QueryRowContext(ctx, `SELECT name, region, country, city FROM agents WHERE id = ?`, id).
+		Scan(&name, &oldRegion, &oldCountry, &oldCity)
 	_, err := s.DB.ExecContext(ctx, `UPDATE agents SET status = 'online', last_error = '', last_seen_at = ?,
 		region = CASE WHEN ? <> '' THEN ? ELSE region END, public_ip = ?, country = ?, city = ?, version = ?, render = ?, allow_headed = ?
 		WHERE id = ?`, now(), h.Region, h.Region, h.PublicIP, h.Country, h.City, h.Version, h.Render, h.AllowHeaded, id)
-	return err
+	if err != nil {
+		return err
+	}
+	// Keep a record of when each location of a location-following agent
+	// (the local one, region local-<country>, which follows the VPN) began.
+	if !strings.HasPrefix(h.Region, "local-") || h.Country == "" {
+		return nil
+	}
+	from, fromRegion := Place(oldCity, oldCountry), oldRegion
+	if h.Country == oldCountry && h.City == oldCity {
+		// Not a move. On the first contact since the server started, an agent
+		// with no history yet gets its current place recorded as the start.
+		if _, done := s.historyChecked.LoadOrStore(id, true); done {
+			return nil
+		}
+		var n int
+		_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_log WHERE action = ? AND json_extract(details_json, '$.agent_id') = ?`,
+			ActionLocationChanged, id).Scan(&n)
+		if n > 0 {
+			return nil
+		}
+		from, fromRegion = "", ""
+	}
+	_ = s.Audit(ctx, 0, ActionLocationChanged, map[string]any{
+		"agent_id": id, "agent": name, "from": from, "from_region": fromRegion,
+		"to": Place(h.City, h.Country), "region": h.Region, "ip": h.PublicIP,
+	})
+	return nil
+}
+
+// ActionLocationChanged is the audit action for a local agent's move.
+const ActionLocationChanged = "agent_location_changed"
+
+// Place is "City, CC", or just the country code, or "" when unknown.
+func Place(city, country string) string {
+	switch {
+	case country == "":
+		return ""
+	case city == "":
+		return country
+	}
+	return city + ", " + country
+}
+
+// LocationChange is one recorded move of a location-following agent.
+type LocationChange struct {
+	At                 int64
+	Agent, From, To    string
+	Region, FromRegion string
+	IP                 string
+}
+
+// LocationHistory returns the most recent location changes, newest first.
+func (s *Store) LocationHistory(ctx context.Context, limit int) ([]LocationChange, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT details_json, created_at FROM audit_log WHERE action = ? ORDER BY id DESC LIMIT ?`,
+		ActionLocationChanged, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []LocationChange
+	for rows.Next() {
+		var raw string
+		var c LocationChange
+		if err := rows.Scan(&raw, &c.At); err != nil {
+			return nil, err
+		}
+		var d struct {
+			Agent, From, To, Region, IP string
+			FromRegion                  string `json:"from_region"`
+		}
+		_ = json.Unmarshal([]byte(raw), &d)
+		c.Agent, c.From, c.To, c.Region, c.FromRegion, c.IP = d.Agent, d.From, d.To, d.Region, d.FromRegion, d.IP
+		out = append(out, c)
+	}
+	return out, rows.Err()
 }
 
 // SetAgentStatus records a failed contact or an inferred state (sleeping).
