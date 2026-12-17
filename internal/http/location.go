@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -98,4 +99,16 @@ func humanDuration(sec int64) string {
 		return fmt.Sprintf("%d d %d h", sec/86400, h)
 	}
 	return fmt.Sprintf("%d d", sec/86400)
+}
+
+// sortAgentsBySeen puts the most recently seen agents first; never-seen
+// agents go last, in their existing (region, name) order.
+func sortAgentsBySeen(a []store.Agent) {
+	seen := func(x store.Agent) int64 {
+		if x.LastSeenAt == nil {
+			return 0
+		}
+		return *x.LastSeenAt
+	}
+	sort.SliceStable(a, func(i, j int) bool { return seen(a[i]) > seen(a[j]) })
 }

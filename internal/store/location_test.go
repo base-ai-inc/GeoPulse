@@ -25,7 +25,9 @@ func TestLocationHistory(t *testing.T) {
 	seen(local, "local-gb", "GB", "London", "203.0.113.1") // first location
 	seen(local, "local-gb", "GB", "London", "203.0.113.1") // same: nothing new
 	seen(local, "local-us", "US", "Denver", "203.0.113.2") // VPN switched
-	seen(local, "local-us", "US", "Denver", "203.0.113.3") // new IP, same place: not a move
+	seen(local, "local-us", "US", "Denver", "203.0.113.3") // new IP, same place: a reconnect
+	seen(local, "local-us", "US", "Denver", "")            // no IP in the answer: nothing new
+	seen(local, "local-us", "US", "Denver", "203.0.113.3") // same again
 	seen(local, "local-us", "US", "Chicago", "203.0.113.4")
 	seen(fly, "lhr", "GB", "London", "198.51.100.1") // fixed agents aren't tracked
 	_ = st.MarkAgentSeen(ctx, local, nil)            // a check without location data
@@ -34,21 +36,31 @@ func TestLocationHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []struct{ from, to, region string }{
-		{"Denver, US", "Chicago, US", "local-us"},
-		{"London, GB", "Denver, US", "local-us"},
-		{"", "London, GB", "local-gb"},
+	want := []struct {
+		from, to, region string
+		reconnect        bool
+	}{
+		{"Denver, US", "Chicago, US", "local-us", false},
+		{"Denver, US", "Denver, US", "local-us", true},
+		{"London, GB", "Denver, US", "local-us", false},
+		{"", "London, GB", "local-gb", false},
 	}
 	if len(h) != len(want) {
 		t.Fatalf("history = %+v", h)
 	}
 	for i, w := range want {
-		if h[i].From != w.from || h[i].To != w.to || h[i].Region != w.region || h[i].Agent != "Local agent" {
+		if h[i].From != w.from || h[i].To != w.to || h[i].Region != w.region || h[i].Agent != "Local agent" || h[i].Reconnect != w.reconnect {
 			t.Errorf("entry %d = %+v, want %+v", i, h[i], w)
 		}
 	}
-	if h[1].IP != "203.0.113.2" || h[1].FromRegion != "local-gb" {
-		t.Errorf("entry 1 = %+v", h[1])
+	if h[1].IP != "203.0.113.3" || h[1].FromIP != "203.0.113.2" {
+		t.Errorf("reconnect = %+v", h[1])
+	}
+	if h[2].IP != "203.0.113.2" || h[2].FromRegion != "local-gb" || h[2].FromIP != "203.0.113.1" {
+		t.Errorf("entry 2 = %+v", h[2])
+	}
+	if h[3].FromIP != "" {
+		t.Errorf("start entry has a previous IP: %+v", h[3])
 	}
 
 	// A restart with an agent that has a location but no history yet (it was

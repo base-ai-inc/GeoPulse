@@ -206,6 +206,11 @@ a.btn { text-decoration: none; display: inline-block; }
 .badge-twitch { background: #efe7fc; color: #5b2bb0; }
 .with-badge { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .badge-version { font-size: .8rem; font-weight: 600; padding: 3px 10px; border: 1px solid var(--border); color: var(--muted); font-variant-numeric: tabular-nums; }
+table[data-sortable] th[data-sort] { cursor: pointer; user-select: none; white-space: nowrap; }
+table[data-sortable] th[data-sort]:hover { color: var(--text); }
+table[data-sortable] th[data-sort]::after { content: " \2195"; opacity: .35; }
+table[data-sortable] th[aria-sort="descending"]::after { content: " \2193"; opacity: 1; }
+table[data-sortable] th[aria-sort="ascending"]::after { content: " \2191"; opacity: 1; }
 .badge-error { background: var(--st-fail-bg); color: var(--st-fail); }
 @media (prefers-color-scheme: dark) {
   .badge-youtube { background: #3d1c1c; color: #f5a3a3; }

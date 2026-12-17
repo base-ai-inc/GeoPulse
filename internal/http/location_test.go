@@ -45,6 +45,8 @@ func TestLocationBadge(t *testing.T) {
 
 	// The VPN moves: the poll picks it up.
 	_ = e.st.MarkAgentSeen(ctx, id, &store.AgentHealth{Region: "local-us", Country: "US", City: "Denver"})
+	_ = e.st.MarkAgentSeen(ctx, id, &store.AgentHealth{Region: "local-us", Country: "US", City: "Denver", PublicIP: "203.0.113.5"})
+	_ = e.st.MarkAgentSeen(ctx, id, &store.AgentHealth{Region: "local-us", Country: "US", City: "Denver", PublicIP: "203.0.113.6"}) // reconnect
 	res, _ = admin.Get(e.srv.URL + "/partials/location")
 	if p := body(t, res); !strings.Contains(p, "VPN: Denver, US") || !strings.Contains(p, `hx-trigger="every 60s"`) {
 		t.Errorf("poll after move: %s", p)
@@ -69,6 +71,13 @@ func TestLocationBadge(t *testing.T) {
 	if d, l := strings.Index(card, "Denver, US"), strings.Index(card, "from London, GB"); d < 0 || l < d || !strings.Contains(card, ">now<") {
 		t.Errorf("location history card: %s", card)
 	}
+	if !strings.Contains(card, `<table class="table" data-sortable>`) || !strings.Contains(card, `<th data-sort="num" aria-sort="descending">Connected</th>`) ||
+		!strings.Contains(card, `<td data-value="`) {
+		t.Errorf("location history not sortable: %s", card)
+	}
+	if !strings.Contains(card, "reconnected · new IP (was 203.0.113.5)") {
+		t.Errorf("no reconnect row: %s", card)
+	}
 
 	// Offline agent.
 	_ = e.st.SetAgentStatus(ctx, id, "offline", "connection refused")
@@ -90,5 +99,21 @@ func TestHumanDuration(t *testing.T) {
 		if got := humanDuration(sec); got != want {
 			t.Errorf("humanDuration(%d) = %q, want %q", sec, got, want)
 		}
+	}
+}
+
+func TestSortAgentsBySeen(t *testing.T) {
+	at := func(v int64) *int64 { return &v }
+	a := []store.Agent{
+		{Name: "never"}, {Name: "old", LastSeenAt: at(100)},
+		{Name: "new", LastSeenAt: at(300)}, {Name: "mid", LastSeenAt: at(200)},
+	}
+	sortAgentsBySeen(a)
+	var got []string
+	for _, x := range a {
+		got = append(got, x.Name)
+	}
+	if strings.Join(got, ",") != "new,mid,old,never" {
+		t.Fatalf("order = %v", got)
 	}
 }

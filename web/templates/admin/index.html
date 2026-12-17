@@ -240,8 +240,8 @@
         <h2>Region agents</h2>
         {{if not .Data.AgentSecret}}<p class="flash err">GEOPULSE_AGENT_SECRET is not set in .env (32+ characters). Run <code>.\scripts\dev.ps1 init</code>, restart, and give agents the same value.</p>{{end}}
         <p class="muted">Agents load each target once from their location: a reachability GET and/or a page render with all media blocked. Local agents are pinged every 60 s; agents that sleep when idle (Fly Machines) are never woken by pings and show as “sleeping”.</p>
-        <table class="table agents">
-          <thead><tr><th>Agent</th><th>Region</th><th>Location / IP</th><th>Status</th><th>Can</th><th>Version</th><th>Last seen</th><th></th></tr></thead>
+        <table class="table agents" data-sortable>
+          <thead><tr><th data-sort="text">Agent</th><th data-sort="text">Region</th><th>Location / IP</th><th data-sort="text">Status</th><th>Can</th><th>Version</th><th data-sort="num" aria-sort="descending">Last seen</th><th></th></tr></thead>
           <tbody>
           {{range .Data.Agents}}
             <tr>
@@ -252,7 +252,7 @@
                 {{with .LastError}}<br><span class="small muted">{{.}}</span>{{end}}</td>
               <td class="small">reachability{{if .Render}}, render{{end}}{{if .AllowHeaded}}, visible browser{{end}}</td>
               <td class="small">{{dash .Version}}</td>
-              <td class="small">{{with .LastSeenAt}}{{ts .}}{{else}}never{{end}}</td>
+              <td class="small" data-value="{{with .LastSeenAt}}{{.}}{{else}}0{{end}}">{{with .LastSeenAt}}{{ts .}}{{else}}never{{end}}</td>
               <td class="nowrap">
                 <details class="agent-edit">
                   <summary class="btn small">Edit</summary>
@@ -277,14 +277,14 @@
       </div>
       <div class="card" id="location-history">
         <h2>Location history</h2>
-        <p class="muted">Each time the local agent's location changes (you switch the VPN, or turn it off), it's recorded here and in the audit log. Kept for 365 days; the last {{len .Data.Locations}} are shown.</p>
-        <table class="table">
-          <thead><tr><th>Connected</th><th>Location</th><th>Region</th><th>For</th><th>IP</th></tr></thead>
+        <p class="muted">Each time the local agent's location changes (you switch the VPN, or turn it off), or the VPN reconnects in the same city with a new IP address, it's recorded here and in the audit log. The location is checked every 2 minutes, so a switch shorter than that can be missed. Kept for 365 days; the last {{len .Data.Locations}} are shown. <a href="/admin?audit=agent_location_changed#audit">See them in the audit log</a>.</p>
+        <table class="table" data-sortable>
+          <thead><tr><th data-sort="num" aria-sort="descending">Connected</th><th data-sort="text">Location</th><th data-sort="text">Region</th><th>For</th><th>IP</th></tr></thead>
           <tbody>
           {{range .Data.Locations}}
             <tr>
-              <td>{{ts .At}}</td>
-              <td><strong>{{.To}}</strong>{{with .From}}<br><span class="small muted">from {{.}}</span>{{end}}</td>
+              <td data-value="{{.At}}">{{ts .At}}</td>
+              <td><strong>{{.To}}</strong>{{if .Reconnect}}<br><span class="small muted">reconnected · new IP{{with .FromIP}} (was {{.}}){{end}}</span>{{else}}{{with .From}}<br><span class="small muted">from {{.}}</span>{{end}}{{end}}</td>
               <td><code>{{.Region}}</code></td>
               <td>{{.For}}{{if .Current}} <span class="badge badge-version">now</span>{{end}}</td>
               <td><code class="small">{{dash .IP}}</code></td>
@@ -624,13 +624,24 @@
 
     <section class="card" x-show="tab === 'audit'" x-cloak>
       <h2>Audit log</h2>
-      <table class="table">
-        <thead><tr><th>When</th><th>User</th><th>Action</th><th>Details</th></tr></thead>
+      <form method="get" action="/admin#audit" class="row audit-filter" x-data>
+        <label>Show
+          <select name="audit" @change="$el.form.submit()">
+            <option value="">Everything</option>
+            {{range .Data.AuditActions}}<option value="{{.Action}}" {{if eq .Action $.Data.AuditAction}}selected{{end}}>{{.Label}} ({{num .Count}})</option>{{end}}
+          </select>
+        </label>
+        <noscript><button class="btn small" type="submit">Filter</button></noscript>
+        {{if .Data.AuditAction}}<a class="small" href="/admin?audit=#audit">Clear filter</a>{{end}}
+        <span class="small muted">{{if .Data.AuditMore}}Newest {{len .Data.Audit}} of {{num .Data.AuditTotal}}{{else}}{{num .Data.AuditTotal}} entries{{end}} · kept 365 days</span>
+      </form>
+      <table class="table" data-sortable>
+        <thead><tr><th data-sort="num" aria-sort="descending">When</th><th data-sort="text">User</th><th data-sort="text">Action</th><th>Details</th></tr></thead>
         <tbody>
         {{range .Data.Audit}}
-          <tr><td>{{ts .CreatedAt}}</td><td>{{if .Username}}{{.Username}}{{else}}—{{end}}</td><td><code>{{.Action}}</code></td><td><code class="small">{{.Details}}</code></td></tr>
+          <tr><td data-value="{{.CreatedAt}}">{{ts .CreatedAt}}</td><td>{{if .Username}}{{.Username}}{{else}}—{{end}}</td><td><code>{{.Action}}</code></td><td><code class="small">{{.Details}}</code></td></tr>
         {{else}}
-          <tr><td colspan="4" class="muted">No entries yet.</td></tr>
+          <tr><td colspan="4" class="muted">{{if .Data.AuditAction}}No entries of this kind.{{else}}No entries yet.{{end}}</td></tr>
         {{end}}
         </tbody>
       </table>

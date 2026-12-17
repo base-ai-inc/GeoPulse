@@ -10,6 +10,11 @@ the `VERSION` file.
 
 - "VPN: London, GB" location badge in the top bar: where this PC's connection
   appears to be (the local agent follows the VPN), refreshed every minute.
+- Audit log filter by kind of entry (e.g. only VPN connections); shows the
+  newest 200.
+- Location history also records VPN reconnects: same city, new IP address.
+- Admin tables sort by date, newest first (Region agents by last seen); click
+  a column heading to sort by it, again to reverse.
 - Location history in Admin → Region agents (and the audit log): when each
   VPN location was connected and for how long.
 - Version badge next to the Admin heading (version, build commit, and

@@ -32,9 +32,12 @@ func (s *Store) Audit(ctx context.Context, userID int64, action string, details 
 	return err
 }
 
-func (s *Store) ListAudit(ctx context.Context, limit int) ([]AuditEntry, error) {
+// ListAudit returns the newest entries, only those with the given action
+// unless action is "".
+func (s *Store) ListAudit(ctx context.Context, limit int, action string) ([]AuditEntry, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT a.id, COALESCE(u.username, ''), a.action, a.details_json, a.created_at
-		FROM audit_log a LEFT JOIN users u ON u.id = a.user_id ORDER BY a.id DESC LIMIT ?`, limit)
+		FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
+		WHERE ? = '' OR a.action = ? ORDER BY a.id DESC LIMIT ?`, action, action, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -46,6 +49,30 @@ func (s *Store) ListAudit(ctx context.Context, limit int) ([]AuditEntry, error) 
 			return nil, err
 		}
 		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// AuditActionCount is how many entries an action has.
+type AuditActionCount struct {
+	Action string
+	Count  int64
+}
+
+// AuditActions lists the actions in the log with their counts, by name.
+func (s *Store) AuditActions(ctx context.Context) ([]AuditActionCount, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT action, COUNT(*) FROM audit_log GROUP BY action ORDER BY action`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []AuditActionCount
+	for rows.Next() {
+		var a AuditActionCount
+		if err := rows.Scan(&a.Action, &a.Count); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
 	}
 	return out, rows.Err()
 }

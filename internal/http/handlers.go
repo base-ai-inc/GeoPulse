@@ -173,7 +173,11 @@ type adminData struct {
 	Users          []store.User
 	Viewer         *store.User
 	Audit          []store.AuditEntry
-	Locations      []locationRow // local agent's VPN location history, newest first
+	AuditAction    string              // audit log filter ("" = everything)
+	AuditActions   []auditActionOption // filter choices
+	AuditTotal     int64               // entries matching the filter
+	AuditMore      bool                // more match than are shown
+	Locations      []locationRow       // local agent's VPN location history, newest first
 	FloorRecheck   int
 	MaxConcurrency int
 	Limits         store.Limits
@@ -215,7 +219,7 @@ func (s *Server) adminData(r *http.Request) (adminData, error) {
 			d.Viewer = &d.Users[i]
 		}
 	}
-	if d.Audit, err = s.st.ListAudit(r.Context(), 100); err != nil {
+	if err = s.auditData(r, &d); err != nil {
 		return d, err
 	}
 	if d.Locations, err = s.locationHistory(r.Context()); err != nil {
@@ -253,6 +257,7 @@ func (s *Server) adminData(r *http.Request) (adminData, error) {
 	if d.Agents, err = s.st.ListAgents(r.Context()); err != nil {
 		return d, err
 	}
+	sortAgentsBySeen(d.Agents)
 	d.AgentSecret = s.agents.Configured()
 	d.FlyRegions = agents.FlyRegions
 	d.WallMaxCols, d.WallMaxRows = wall.MaxCols, wall.MaxRows
@@ -309,6 +314,8 @@ func (s *Server) renderAdminWith(w http.ResponseWriter, r *http.Request, status 
 	}
 	// Re-open the section the failed form came from.
 	switch p := r.URL.Path; {
+	case r.URL.Query().Has("audit"):
+		d.Tab = "audit"
 	case strings.HasPrefix(p, "/admin/credentials"):
 		d.Tab = "credentials"
 	case strings.HasPrefix(p, "/admin/agents"):

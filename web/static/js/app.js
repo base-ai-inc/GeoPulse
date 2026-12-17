@@ -310,3 +310,47 @@ document.addEventListener("alpine:init", () => {
     };
   });
 });
+
+// Sortable tables: <table data-sortable> with <th data-sort="num|text">.
+// Click a heading (or press Enter on it) to sort; click again to reverse.
+// Number columns read data-value from the cell (e.g. a Unix time).
+(function () {
+  'use strict';
+  function key(td, kind) {
+    if (!td) return kind === 'num' ? 0 : '';
+    const raw = td.dataset.value ?? td.textContent.trim();
+    return kind === 'num' ? Number(raw) || 0 : raw.toLowerCase();
+  }
+  function sortBy(th) {
+    const table = th.closest('table');
+    const tbody = table.tBodies[0];
+    if (!tbody) return;
+    const col = th.cellIndex, kind = th.dataset.sort;
+    // A new column starts newest/highest first for numbers, A–Z for text.
+    const desc = th.getAttribute('aria-sort')
+      ? th.getAttribute('aria-sort') === 'ascending'
+      : kind === 'num';
+    const rows = Array.from(tbody.rows).filter((r) => !r.querySelector('td[colspan]'));
+    rows.sort((a, b) => {
+      const x = key(a.cells[col], kind), y = key(b.cells[col], kind);
+      const c = x < y ? -1 : x > y ? 1 : 0;
+      return desc ? -c : c;
+    });
+    rows.forEach((r) => tbody.appendChild(r));
+    table.querySelectorAll('th[aria-sort]').forEach((h) => h.removeAttribute('aria-sort'));
+    th.setAttribute('aria-sort', desc ? 'descending' : 'ascending');
+  }
+  document.addEventListener('click', (e) => {
+    const th = e.target.closest('table[data-sortable] th[data-sort]');
+    if (th) sortBy(th);
+  });
+  document.addEventListener('keydown', (e) => {
+    const th = e.target.closest && e.target.closest('table[data-sortable] th[data-sort]');
+    if (th && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); sortBy(th); }
+  });
+  const init = () => document.querySelectorAll('table[data-sortable] th[data-sort]').forEach((th) => {
+    th.tabIndex = 0;
+    th.title = 'Sort by ' + th.textContent.trim();
+  });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
