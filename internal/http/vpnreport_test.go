@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -78,17 +80,48 @@ func TestVPNReportPage(t *testing.T) {
 		t.Errorf("csv: %s", csv)
 	}
 
+	// A note on the latest connection (Denver).
+	h, _ := e.st.LocationHistory(ctx, 1)
+	csrf := sessionCSRF(t, e, admin)
+	res = postForm(t, admin, fmt.Sprintf("%s/admin/vpn/%d/note", e.srv.URL, h[0].ID), csrf, url.Values{"note": {"Proton US-CO#3"}, "days": {"7"}})
+	if want := fmt.Sprintf("/admin/vpn?days=7#conn-%d", h[0].ID); res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != want {
+		t.Fatalf("save note: %d %s", res.StatusCode, res.Header.Get("Location"))
+	}
+	res, _ = admin.Get(e.srv.URL + "/admin/vpn")
+	if p := body(t, res); !strings.Contains(p, `value="Proton US-CO#3"`) || !strings.Contains(p, fmt.Sprintf(`id="conn-%d"`, h[0].ID)) {
+		t.Error("report lacks the note")
+	}
+	res, _ = admin.Get(e.srv.URL + "/admin")
+	if !strings.Contains(body(t, res), "Proton US-CO#3") {
+		t.Error("location history lacks the note")
+	}
+	res, _ = admin.Get(e.srv.URL + "/admin/vpn?format=csv")
+	if !strings.Contains(body(t, res), ",Proton US-CO#3") {
+		t.Error("csv lacks the note")
+	}
+	// Unknown connection; no CSRF token.
+	if res = postForm(t, admin, e.srv.URL+"/admin/vpn/999999/note", csrf, url.Values{"note": {"x"}}); res.StatusCode != http.StatusNotFound {
+		t.Errorf("unknown connection: %d", res.StatusCode)
+	}
+	if res = postForm(t, admin, fmt.Sprintf("%s/admin/vpn/%d/note", e.srv.URL, h[0].ID), "", url.Values{"note": {"x"}}); res.StatusCode == http.StatusSeeOther {
+		t.Error("saved without a CSRF token")
+	}
+
 	// The top-bar badge links admins here.
 	res, _ = admin.Get(e.srv.URL + "/targets")
 	if !strings.Contains(body(t, res), `<a href="/admin/vpn" id="location-badge"`) {
 		t.Error("badge doesn't link to the report")
 	}
 
-	// Viewers can't open it.
+	// Viewers can't open it or write notes.
 	v := e.client(t)
 	login(t, e, v, "viewer")
 	res, _ = v.Get(e.srv.URL + "/admin/vpn")
 	if b := body(t, res); res.StatusCode == http.StatusOK && strings.Contains(b, "Denver") {
 		t.Error("viewer saw the VPN report")
+	}
+	res = postForm(t, v, fmt.Sprintf("%s/admin/vpn/%d/note", e.srv.URL, h[0].ID), sessionCSRF(t, e, v), url.Values{"note": {"viewer"}})
+	if h, _ := e.st.LocationHistory(ctx, 1); h[0].Note != "Proton US-CO#3" {
+		t.Errorf("viewer changed the note: %q (status %d)", h[0].Note, res.StatusCode)
 	}
 }

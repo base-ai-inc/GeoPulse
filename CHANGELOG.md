@@ -8,6 +8,10 @@ the `VERSION` file.
 
 ## [Unreleased]
 
+- Notes on VPN connections: type your own note on each connection in the VPN
+  connections report (e.g. the VPN app's server name, "Proton US-MI#7");
+  shown in Location history and the CSV download.
+
 ## [1.1.0] - 2026-12-18
 
 - Locations include the state or province: "VPN: Chicago, Illinois, US" in

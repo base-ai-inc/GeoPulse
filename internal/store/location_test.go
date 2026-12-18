@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -122,5 +123,57 @@ func TestLocationState(t *testing.T) {
 		if got := PlaceState(in[0], in[1], in[2]); got != want {
 			t.Errorf("PlaceState%v = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestLocationNotes(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(ctx, filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	id, _ := st.CreateAgent(ctx, "Local agent", "http://127.0.0.1:8081", "local", false)
+	_ = st.MarkAgentSeen(ctx, id, &AgentHealth{Region: "local-us", Country: "US", City: "Chicago", PublicIP: "203.0.113.1"})
+	h, _ := st.LocationHistory(ctx, 10)
+	if len(h) != 1 || h[0].ID == 0 || h[0].Note != "" {
+		t.Fatalf("history = %+v", h)
+	}
+	conn := h[0].ID
+
+	if err := st.SetLocationNote(ctx, conn, "  Proton   US-MI#7 "); err != nil {
+		t.Fatal(err)
+	}
+	h, _ = st.LocationHistory(ctx, 10)
+	if h[0].Note != "Proton US-MI#7" {
+		t.Errorf("note = %q", h[0].Note)
+	}
+	_ = st.SetLocationNote(ctx, conn, strings.Repeat("é", 200)) // replaced, and cut to the limit
+	h, _ = st.LocationHistory(ctx, 10)
+	if n := len([]rune(h[0].Note)); n != MaxLocationNote {
+		t.Errorf("long note kept %d characters", n)
+	}
+
+	// Only location changes take notes.
+	_ = st.Audit(ctx, 0, "wall_saved", nil)
+	var other int64
+	_ = st.DB.QueryRowContext(ctx, `SELECT id FROM audit_log WHERE action = 'wall_saved'`).Scan(&other)
+	if err := st.SetLocationNote(ctx, other, "x"); err != ErrNotFound {
+		t.Errorf("note on another entry: %v", err)
+	}
+
+	// Empty removes it; deleting the entry (retention) removes its note.
+	_ = st.SetLocationNote(ctx, conn, " ")
+	if h, _ = st.LocationHistory(ctx, 10); h[0].Note != "" {
+		t.Errorf("not removed: %q", h[0].Note)
+	}
+	_ = st.SetLocationNote(ctx, conn, "again")
+	if _, err := st.DB.ExecContext(ctx, `DELETE FROM audit_log WHERE id = ?`, conn); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	_ = st.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM location_notes`).Scan(&n)
+	if n != 0 {
+		t.Errorf("%d notes left after their entry was deleted", n)
 	}
 }

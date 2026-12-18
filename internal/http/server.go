@@ -178,6 +178,7 @@ func (s *Server) Handler() http.Handler {
 			r.Use(auth.RequireAdmin)
 			r.Get("/admin", s.adminPage)
 			r.Get("/admin/vpn", s.vpnReportPage)
+			r.Post("/admin/vpn/{id}/note", s.vpnNoteSave)
 			r.Post("/admin/password", s.adminChangePassword)
 			r.Post("/admin/viewer", s.adminSaveViewer)
 			r.Post("/admin/viewer/delete", s.adminDeleteViewer)

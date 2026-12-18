@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -9,6 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
+	"geopulse/internal/auth"
 	"geopulse/internal/store"
 )
 
@@ -17,6 +21,8 @@ import (
 
 // vpnSession is one connection: from its audit entry until the next one.
 type vpnSession struct {
+	ID                   int64  // the audit entry, for its note
+	Note                 string // your note, e.g. "Proton US-MI#7"
 	Location, Region, IP string
 	Start, End           int64 // End is now (or last seen) for the open session
 	Seconds              int64 // inside the report period
@@ -90,7 +96,7 @@ func buildVPNReport(changes []store.LocationChange, since, now int64, openEnd ma
 			continue // outside the period
 		}
 		secs := max(end-start, 0)
-		s := vpnSession{Location: ch.ToPlace(), Region: ch.Region, IP: ch.IP, Start: ch.At, End: ends[i],
+		s := vpnSession{ID: ch.ID, Note: ch.Note, Location: ch.ToPlace(), Region: ch.Region, IP: ch.IP, Start: ch.At, End: ends[i],
 			Seconds: secs, Reconnect: ch.Reconnect, Open: open, Duration: humanDuration(secs)}
 		rep.Sessions = append(rep.Sessions, s)
 		key := ch.To + "\x00" + ch.Region
@@ -190,7 +196,7 @@ func (s *Server) vpnReportPage(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="vpn-connections-%s-%s.csv"`, days, time.Now().Format("2006-01-02")))
 		cw := csv.NewWriter(w)
-		_ = cw.Write([]string{"connected", "ended", "location", "region", "ip", "kind", "seconds", "duration"})
+		_ = cw.Write([]string{"connected", "ended", "location", "region", "ip", "kind", "seconds", "duration", "note"})
 		for _, x := range rep.Sessions {
 			end, kind := time.Unix(x.End, 0).Local().Format("2006-01-02 15:04:05"), "move"
 			if x.Open {
@@ -200,10 +206,33 @@ func (s *Server) vpnReportPage(w http.ResponseWriter, r *http.Request) {
 				kind = "reconnect"
 			}
 			_ = cw.Write([]string{time.Unix(x.Start, 0).Local().Format("2006-01-02 15:04:05"), end, x.Location, x.Region, x.IP, kind,
-				strconv.FormatInt(x.Seconds, 10), x.Duration})
+				strconv.FormatInt(x.Seconds, 10), x.Duration, x.Note})
 		}
 		cw.Flush()
 		return
 	}
 	s.render(w, r, http.StatusOK, "admin/vpn.html", s.page(r, "VPN connections", "admin", rep))
+}
+
+// vpnNoteSave saves the note on one connection, then returns to the report.
+func (s *Server) vpnNoteSave(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	note := r.PostFormValue("note")
+	if err := s.st.SetLocationNote(r.Context(), id, note); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			http.NotFound(w, r)
+			return
+		}
+		s.serverError(w, r, err)
+		return
+	}
+	_ = s.st.Audit(r.Context(), auth.FromContext(r.Context()).UserID, "vpn_note_saved",
+		map[string]any{"connection": id, "note": strings.Join(strings.Fields(note), " ")})
+	days := r.PostFormValue("days")
+	switch days {
+	case "1", "7", "30", "90", "all":
+	default:
+		days = "all"
+	}
+	http.Redirect(w, r, fmt.Sprintf("/admin/vpn?days=%s#conn-%d", days, id), http.StatusSeeOther)
 }

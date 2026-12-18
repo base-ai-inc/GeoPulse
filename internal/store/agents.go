@@ -201,12 +201,14 @@ func Place(city, country string) string {
 
 // LocationChange is one recorded move of a location-following agent.
 type LocationChange struct {
+	ID                 int64 // its audit log entry
 	At                 int64
 	Agent, From, To    string
 	Region, FromRegion string
 	IP, FromIP         string
 	State, FromState   string // state or province, when known
 	Reconnect          bool   // same place, new IP (the VPN reconnected)
+	Note               string // your own note, e.g. the VPN server's name
 }
 
 // ToPlace is the destination with its state: "Chicago, Illinois, US".
@@ -226,8 +228,9 @@ func withState(place, state string) string {
 
 // LocationHistory returns the most recent location changes, newest first.
 func (s *Store) LocationHistory(ctx context.Context, limit int) ([]LocationChange, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT details_json, created_at FROM audit_log WHERE action = ? ORDER BY id DESC LIMIT ?`,
-		ActionLocationChanged, limit)
+	rows, err := s.DB.QueryContext(ctx, `SELECT a.id, a.details_json, a.created_at, COALESCE(n.note, '')
+		FROM audit_log a LEFT JOIN location_notes n ON n.audit_id = a.id
+		WHERE a.action = ? ORDER BY a.id DESC LIMIT ?`, ActionLocationChanged, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -236,7 +239,7 @@ func (s *Store) LocationHistory(ctx context.Context, limit int) ([]LocationChang
 	for rows.Next() {
 		var raw string
 		var c LocationChange
-		if err := rows.Scan(&raw, &c.At); err != nil {
+		if err := rows.Scan(&c.ID, &raw, &c.At, &c.Note); err != nil {
 			return nil, err
 		}
 		var d struct {
@@ -308,4 +311,30 @@ func (s *Store) LatestRegionalResults(ctx context.Context, targetID int64) ([]Ch
 		out = append(out, *r)
 	}
 	return out, rows.Err()
+}
+
+// MaxLocationNote is the longest note on a VPN connection, in characters.
+const MaxLocationNote = 120
+
+// SetLocationNote saves your note on a VPN connection (its audit entry id);
+// an empty note removes it. ErrNotFound if id isn't a location change.
+func (s *Store) SetLocationNote(ctx context.Context, id int64, note string) error {
+	note = strings.Join(strings.Fields(note), " ")
+	if r := []rune(note); len(r) > MaxLocationNote {
+		note = string(r[:MaxLocationNote])
+	}
+	var n int
+	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_log WHERE id = ? AND action = ?`, id, ActionLocationChanged).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	if note == "" {
+		_, err := s.DB.ExecContext(ctx, `DELETE FROM location_notes WHERE audit_id = ?`, id)
+		return err
+	}
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO location_notes (audit_id, note, updated_at) VALUES (?, ?, ?)
+		ON CONFLICT (audit_id) DO UPDATE SET note = excluded.note, updated_at = excluded.updated_at`, id, note, now())
+	return err
 }

@@ -49,23 +49,31 @@
 <div class="card">
   <h2>Connections</h2>
   <table class="table" data-sortable>
-    <thead><tr><th data-sort="num" aria-sort="descending">Connected</th><th data-sort="num">Ended</th><th data-sort="text">Location</th><th data-sort="text">Region</th><th data-sort="num">Lasted</th><th>IP</th></tr></thead>
+    <thead><tr><th data-sort="num" aria-sort="descending">Connected</th><th data-sort="num">Ended</th><th data-sort="text">Location</th><th data-sort="text">Region</th><th data-sort="num">Lasted</th><th>IP</th><th data-sort="text">Note</th></tr></thead>
     <tbody>
     {{range .Sessions}}
-      <tr>
+      <tr id="conn-{{.ID}}">
         <td data-value="{{.Start}}">{{ts .Start}}</td>
         <td data-value="{{.End}}">{{if .Open}}<span class="badge badge-version">now</span>{{else}}{{ts .End}}{{end}}</td>
         <td><strong>{{.Location}}</strong>{{if .Reconnect}}<br><span class="small muted">reconnect · new IP</span>{{end}}</td>
         <td><code>{{.Region}}</code></td>
         <td data-value="{{.Seconds}}">{{.Duration}}</td>
         <td><code class="small">{{dash .IP}}</code></td>
+        <td data-value="{{.Note}}">
+          <form method="post" action="/admin/vpn/{{.ID}}/note" class="note-form">
+            <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+            <input type="hidden" name="days" value="{{$.Data.Days}}">
+            <input name="note" value="{{.Note}}" maxlength="120" placeholder="e.g. Proton US-MI#7" aria-label="Note for {{.Location}} connected {{ts .Start}}">
+            <button class="btn small" type="submit">Save</button>
+          </form>
+        </td>
       </tr>
     {{else}}
-      <tr><td colspan="6" class="muted">No VPN connections recorded in this period.</td></tr>
+      <tr><td colspan="7" class="muted">No VPN connections recorded in this period.</td></tr>
     {{end}}
     </tbody>
   </table>
-  <p class="muted small">{{if .FirstAt}}Recording started {{ts .FirstAt}}.{{else}}Nothing recorded yet.{{end}} Entries are kept 365 days (Admin → Data). When a period starts mid-connection, only the part inside the period counts.</p>
+  <p class="muted small">{{if .FirstAt}}Recording started {{ts .FirstAt}}.{{else}}Nothing recorded yet.{{end}} Entries are kept 365 days (Admin → Data). Notes are yours, e.g. the VPN server's name from the VPN app; GeoView can't read it from the VPN app itself. Leave a note empty and save to remove it. When a period starts mid-connection, only the part inside the period counts.</p>
 </div>
 {{end}}
 {{end}}

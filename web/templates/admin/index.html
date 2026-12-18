@@ -284,7 +284,7 @@
           {{range .Data.Locations}}
             <tr>
               <td data-value="{{.At}}">{{ts .At}}</td>
-              <td><strong>{{.ToPlace}}</strong>{{if .Reconnect}}<br><span class="small muted">reconnected · new IP{{with .FromIP}} (was {{.}}){{end}}</span>{{else}}{{with .FromPlace}}<br><span class="small muted">from {{.}}</span>{{end}}{{end}}</td>
+              <td><strong>{{.ToPlace}}</strong>{{if .Reconnect}}<br><span class="small muted">reconnected · new IP{{with .FromIP}} (was {{.}}){{end}}</span>{{else}}{{with .FromPlace}}<br><span class="small muted">from {{.}}</span>{{end}}{{end}}{{with .Note}}<br><span class="small"><span class="muted">Note:</span> {{.}}</span>{{end}}</td>
               <td><code>{{.Region}}</code></td>
               <td>{{.For}}{{if .Current}} <span class="badge badge-version">now</span>{{end}}</td>
               <td><code class="small">{{dash .IP}}</code></td>
