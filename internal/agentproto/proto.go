@@ -59,6 +59,7 @@ type CheckResponse struct {
 	PublicIP string        `json:"public_ip"`
 	Country  string        `json:"country,omitempty"`
 	City     string        `json:"city,omitempty"`
+	State    string        `json:"state,omitempty"` // state or province
 	Results  []CheckResult `json:"results"`
 }
 
@@ -68,6 +69,7 @@ type Health struct {
 	PublicIP    string `json:"public_ip"`
 	Country     string `json:"country"`
 	City        string `json:"city"`
+	State       string `json:"state,omitempty"` // state or province, e.g. "Illinois"
 	Version     string `json:"version"`
 	UptimeSec   int64  `json:"uptime"`
 	Render      bool   `json:"render"`       // a render worker is configured

@@ -54,7 +54,7 @@ func newTestEnv(t *testing.T) *testEnv {
 	t.Cleanup(fake.Close)
 
 	cfg := &config.Config{SessionTTL: time.Hour, APICheckerURL: fake.URL, AgentSecret: testAgentSecret, DataDir: t.TempDir(), DisableAgentPings: true}
-	s, err := New(Options{Config: cfg, Store: st, Box: box, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Build: geopulse.Build{Version: "9.9.9", Commit: "abc1234"},
+	s, err := New(Options{Config: cfg, Store: st, Box: box, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Build: geopulse.Build{Version: "9.9.9", Commit: "abc1234", Built: testBuilt},
 		Checker: checker.New(fake.URL, "test-token-0123456789")})
 	if err != nil {
 		t.Fatal(err)

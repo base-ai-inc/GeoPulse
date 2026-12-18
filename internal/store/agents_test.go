@@ -24,8 +24,9 @@ func TestAgentRoutesMigrationKeepsReferences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Run 0005 again over the populated database.
-	if _, err := s.DB.ExecContext(ctx, `DELETE FROM schema_migrations WHERE version = '0005_agent_routes.sql'`); err != nil {
+	// Run 0005 again over the populated database (and the later migrations
+	// that add agent columns, which its rebuild drops).
+	if _, err := s.DB.ExecContext(ctx, `DELETE FROM schema_migrations WHERE version IN ('0005_agent_routes.sql', '0007_agent_state.sql')`); err != nil {
 		t.Fatal(err)
 	}
 	if err := migrations.Apply(ctx, s.DB); err != nil {

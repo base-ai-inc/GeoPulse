@@ -44,6 +44,7 @@ type Agent struct {
 	ip      string
 	country string
 	city    string
+	state   string    // state or province, e.g. "Illinois"
 	geoAt   time.Time // last successful lookup
 	geoErr  string    // last lookup's error ("" = ok)
 	lookMu  sync.Mutex
@@ -100,7 +101,7 @@ func (a *Agent) refreshGeo(ctx context.Context, maxAge time.Duration) {
 	}
 }
 
-// LookupGeo fills in the public IP, country and city (best effort).
+// LookupGeo fills in the public IP, country, state and city (best effort).
 func (a *Agent) LookupGeo(ctx context.Context) {
 	if a.cfg.GeoIPURL == "" {
 		return
@@ -124,7 +125,7 @@ func (a *Agent) LookupGeo(ctx context.Context) {
 		return
 	}
 	defer res.Body.Close()
-	var g struct{ IP, Country, City string }
+	var g struct{ IP, Country, City, Region string } // ipinfo's "region" is the state
 	if err := json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&g); err != nil || res.StatusCode != http.StatusOK || g.Country == "" {
 		fail("ip-geo lookup: bad response", fmt.Errorf("HTTP %d: %v", res.StatusCode, err))
 		return
@@ -132,7 +133,7 @@ func (a *Agent) LookupGeo(ctx context.Context) {
 	a.mu.Lock()
 	moved := a.country != "" && (a.country != g.Country || a.ip != g.IP)
 	old := a.country
-	a.ip, a.country, a.city, a.geoAt, a.geoErr = g.IP, g.Country, g.City, time.Now(), ""
+	a.ip, a.country, a.city, a.state, a.geoAt, a.geoErr = g.IP, g.Country, g.City, g.Region, time.Now(), ""
 	a.mu.Unlock()
 	if moved {
 		a.cfg.Logger.Info("agent location changed", "from", old, "to", g.Country, "ip", g.IP, "city", g.City, "region", a.region())
@@ -146,7 +147,7 @@ func (a *Agent) health() agentproto.Health {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	return agentproto.Health{
-		Region: region, PublicIP: a.ip, Country: a.country, City: a.city, Version: a.cfg.Version,
+		Region: region, PublicIP: a.ip, Country: a.country, City: a.city, State: a.state, Version: a.cfg.Version,
 		UptimeSec: int64(time.Since(a.started).Seconds()), Render: len(a.cfg.RenderCmd) > 0, AllowHeaded: a.cfg.AllowHeaded,
 		FollowsLocation: a.cfg.FollowLocation,
 	}
@@ -212,7 +213,7 @@ func (a *Agent) check(w http.ResponseWriter, r *http.Request, body []byte) {
 	a.refreshGeo(r.Context(), geoMaxAgeCheck)
 	resp := agentproto.CheckResponse{Region: a.region()}
 	a.mu.RLock()
-	resp.PublicIP, resp.Country, resp.City = a.ip, a.country, a.city
+	resp.PublicIP, resp.Country, resp.City, resp.State = a.ip, a.country, a.city, a.state
 	geoErr := a.geoErr
 	a.mu.RUnlock()
 	if a.cfg.FollowLocation && geoErr != "" {

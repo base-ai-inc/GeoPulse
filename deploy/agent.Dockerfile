@@ -9,7 +9,7 @@ COPY . .
 # The version comes from the VERSION file (embedded); .git isn't in the build
 # context, so the commit is passed in: --build-arg COMMIT=$(git rev-parse --short HEAD)
 ARG COMMIT=
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X geopulse.Commit=${COMMIT}" -o /out/geopulse-agent ./cmd/agent
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X geopulse.Commit=${COMMIT} -X geopulse.Built=$(date -u +%Y-%m-%dT%H:%M:%SZ)" -o /out/geopulse-agent ./cmd/agent
 
 FROM mcr.microsoft.com/playwright:v1.65.2-noble
 WORKDIR /app

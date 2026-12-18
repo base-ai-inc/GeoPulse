@@ -4,7 +4,8 @@
 VERSION := $(shell cat VERSION)
 COMMIT  := $(shell git rev-parse --short=7 HEAD 2>/dev/null)
 MODIFIED := $(if $(shell git status --porcelain --untracked-files=no 2>/dev/null),true,)
-LDFLAGS := -X geopulse.Commit=$(COMMIT) $(if $(MODIFIED),-X geopulse.Modified=true,)
+BUILT   := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
+LDFLAGS := -X geopulse.Built=$(BUILT) -X geopulse.Commit=$(COMMIT) $(if $(MODIFIED),-X geopulse.Modified=true,)
 export GEOPULSE_VERSION := $(VERSION)
 export GEOPULSE_COMMIT := $(COMMIT)
 CHECKER := workers/api-checker

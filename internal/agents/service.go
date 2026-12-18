@@ -145,7 +145,7 @@ func (s *Service) pingWith(ctx context.Context, a store.Agent, call func(context
 		return err
 	}
 	return s.st.MarkAgentSeen(ctx, a.ID, &store.AgentHealth{Region: h.Region, PublicIP: h.PublicIP, Country: h.Country,
-		City: h.City, Version: h.Version, Render: h.Render, AllowHeaded: h.AllowHeaded})
+		City: h.City, State: h.State, Version: h.Version, Render: h.Render, AllowHeaded: h.AllowHeaded})
 }
 
 // PingAll pings enabled agents. Agents that sleep when idle (Fly Machines) are
@@ -257,7 +257,7 @@ func (s *Service) RunRegional(ctx context.Context, task store.QueuedTask) checks
 		// A location-following agent moved (its VPN app switched country)
 		// after this task was queued: the result belongs to another region.
 		_ = s.st.MarkAgentSeen(ctx, a.ID, &store.AgentHealth{Region: resp.Region, PublicIP: resp.PublicIP, Country: resp.Country,
-			City: resp.City, Version: a.Version, Render: a.Render, AllowHeaded: a.AllowHeaded})
+			City: resp.City, State: resp.State, Version: a.Version, Render: a.Render, AllowHeaded: a.AllowHeaded})
 		return fail(fmt.Sprintf("agent %s is now in region %s, not %s (did the VPN switch country?) — run again to check from %s",
 			a.Name, resp.Region, task.Region, resp.Region))
 	}

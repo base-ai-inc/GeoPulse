@@ -282,7 +282,7 @@ A region agent is a small Go service (`cmd/agent`) that loads a target **once** 
 
 **Fly.io.** See "Region agents on Fly.io" below.
 
-**Testing from another country with a VPN.** The local agent runs with `GEOPULSE_AGENT_REGION=auto`, so its region follows this PC's public IP country: `local-us` normally, `local-de` while your VPN app is connected to Germany. Switch country in the VPN app, click **Detect location** on the agent in Admin → Region agents (or wait up to 2 minutes), then run checks for that `local-…` region. Each country keeps its own results and re-check timer. The top bar shows the current location (“VPN: London, GB”), and **Admin → Region agents → Location history** lists when each location was connected (including reconnects in the same city with a new IP) and for how long (also in the audit log, kept 365 days). GeoPulse never starts or switches the VPN itself. If the country changes while a run is queued, its tasks are refused rather than filed under the wrong country, and if the IP lookup fails the agent refuses checks until it knows where it is.
+**Testing from another country with a VPN.** The local agent runs with `GEOPULSE_AGENT_REGION=auto`, so its region follows this PC's public IP country: `local-us` normally, `local-de` while your VPN app is connected to Germany. Switch country in the VPN app, click **Detect location** on the agent in Admin → Region agents (or wait up to 2 minutes), then run checks for that `local-…` region. Each country keeps its own results and re-check timer. The top bar shows the current location (“VPN: London, GB”), and **Admin → Region agents → Location history** lists when each location was connected (including reconnects in the same city with a new IP) and for how long (also in the audit log, kept 365 days). **Admin → VPN connections** (`/admin/vpn`, or click the top-bar badge) totals it per location — connections, total time, share and longest — for a chosen period, with a CSV download. GeoPulse never starts or switches the VPN itself. If the country changes while a run is queued, its tasks are refused rather than filed under the wrong country, and if the IP lookup fails the agent refuses checks until it knows where it is.
 
 **Safety.** Agents only load https URLs on the supported platforms' domains (plus Google's consent pages on redirect), refuse IP literals and anything that resolves to a private, loopback or link-local address, and accept only requests signed with `GEOPULSE_AGENT_SECRET` (HMAC-SHA256 over timestamp and body, 60-second window, replays rejected). `/healthz` is the only unsigned endpoint. Each check is one page load, subject to the same re-check floor as API checks.
 
@@ -367,9 +367,9 @@ This runs the Go tests (`go test ./...`), the api-checker tests (pytest) and the
 
 ## Versioning
 
-The version is in the `VERSION` file (Semantic Versioning: MAJOR.MINOR.PATCH) and is the only place it's set. Go embeds it into the server and agent, and the api-checker reads it too. The git commit is added at build time, so a build reads like `1.0.0 (91438f2)`, with `, modified` when it was built from uncommitted changes.
+The version is in the `VERSION` file (Semantic Versioning: MAJOR.MINOR.PATCH) and is the only place it's set. Go embeds it into the server and agent, and the api-checker reads it too. The git commit is added at build time, so a build reads like `1.1.0 (91438f2)`, with `, modified` when it was built from uncommitted changes. The build date and time are added too (in UTC, shown in local time); without them the executable's file time is used.
 
-Where to see it: the page footer (`v1.0.0`), the Admin page header (version and commit), `/healthz` (version only, since that page is public), the region agents table in Admin, and on the command line:
+Where to see it: the page footer (`v1.1.0`), the Admin page header (version, commit, and build date and time), `/healthz` (version only, since that page is public), the region agents table in Admin, and on the command line:
 
 ```powershell
 .\scripts\dev.ps1 version     # or: make version

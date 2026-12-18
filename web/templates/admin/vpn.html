@@ -1,0 +1,71 @@
+{{define "content"}}
+<div class="page-head">
+  <p class="small"><a href="/admin#agents">← Admin · Region agents</a></p>
+  <h1>VPN connections</h1>
+  <p class="muted">Where this PC's connection has been (the local agent follows your VPN), how long each connection lasted, and totals per location. A connection lasts until the next change: a switch to another location, or a reconnect in the same city with a new IP address. The location is checked every 2 minutes. Time while the PC was asleep counts toward the connection it was on.</p>
+</div>
+
+{{with .Data}}
+<form method="get" action="/admin/vpn" class="row audit-filter" x-data>
+  <label>Period
+    <select name="days" @change="$el.form.submit()">
+      {{range .Periods}}<option value="{{.Value}}" {{if eq .Value $.Data.Days}}selected{{end}}>{{.Label}}</option>{{end}}
+    </select>
+  </label>
+  <noscript><button class="btn small" type="submit">Show</button></noscript>
+  <a class="btn small" href="/admin/vpn?days={{.Days}}&amp;format=csv">Download CSV</a>
+</form>
+
+<div class="kpis">
+  <div class="kpi"><span class="kpi-label">Connected now</span>
+    <span class="kpi-value">{{with .Current}}{{.Location}} <small>for {{.Duration}}</small>{{else}}<small>not connected / agent offline</small>{{end}}</span></div>
+  <div class="kpi"><span class="kpi-label">Time tracked</span><span class="kpi-value">{{.Tracked}}</span></div>
+  <div class="kpi"><span class="kpi-label">Connections</span><span class="kpi-value">{{len .Sessions}} {{if .Reconnects}}<small>incl. {{.Reconnects}} reconnect{{if ne .Reconnects 1}}s{{end}}</small>{{end}}</span></div>
+  <div class="kpi"><span class="kpi-label">Locations</span><span class="kpi-value">{{len .Locations}} <small>in {{.Countries}} countr{{if eq .Countries 1}}y{{else}}ies{{end}}</small></span></div>
+</div>
+
+<div class="card">
+  <h2>Totals by location</h2>
+  <table class="table" data-sortable>
+    <thead><tr><th data-sort="text">Location</th><th data-sort="text">Region</th><th data-sort="num">Connections</th><th data-sort="num" aria-sort="descending">Total time</th><th data-sort="num">Share</th><th data-sort="num">Longest</th><th data-sort="num">Last connected</th></tr></thead>
+    <tbody>
+    {{range .Locations}}
+      <tr>
+        <td><strong>{{.Location}}</strong></td>
+        <td><code>{{.Region}}</code></td>
+        <td data-value="{{.Sessions}}">{{.Sessions}}{{if .Reconnects}} <span class="small muted">({{.Reconnects}} reconnect{{if ne .Reconnects 1}}s{{end}})</span>{{end}}</td>
+        <td data-value="{{.Seconds}}">{{.Total}}</td>
+        <td data-value="{{.Seconds}}"><span class="share"><span class="meter" aria-hidden="true"><span style="width: {{.Share}}%"></span></span> {{.Share}}%</span></td>
+        <td data-value="{{.Longest}}">{{.LongestText}}</td>
+        <td data-value="{{.Last}}">{{ts .Last}}</td>
+      </tr>
+    {{else}}
+      <tr><td colspan="7" class="muted">No VPN connections recorded in this period.</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Connections</h2>
+  <table class="table" data-sortable>
+    <thead><tr><th data-sort="num" aria-sort="descending">Connected</th><th data-sort="num">Ended</th><th data-sort="text">Location</th><th data-sort="text">Region</th><th data-sort="num">Lasted</th><th>IP</th></tr></thead>
+    <tbody>
+    {{range .Sessions}}
+      <tr>
+        <td data-value="{{.Start}}">{{ts .Start}}</td>
+        <td data-value="{{.End}}">{{if .Open}}<span class="badge badge-version">now</span>{{else}}{{ts .End}}{{end}}</td>
+        <td><strong>{{.Location}}</strong>{{if .Reconnect}}<br><span class="small muted">reconnect · new IP</span>{{end}}</td>
+        <td><code>{{.Region}}</code></td>
+        <td data-value="{{.Seconds}}">{{.Duration}}</td>
+        <td><code class="small">{{dash .IP}}</code></td>
+      </tr>
+    {{else}}
+      <tr><td colspan="6" class="muted">No VPN connections recorded in this period.</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+  <p class="muted small">{{if .FirstAt}}Recording started {{ts .FirstAt}}.{{else}}Nothing recorded yet.{{end}} Entries are kept 365 days (Admin → Data). When a period starts mid-connection, only the part inside the period counts.</p>
+</div>
+{{end}}
+{{end}}

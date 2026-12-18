@@ -25,6 +25,7 @@ type Agent struct {
 	PublicIP    string `json:"public_ip"`
 	Country     string `json:"country"`
 	City        string `json:"city"`
+	State       string `json:"state"` // state or province, e.g. "Illinois"
 	Version     string `json:"version"`
 	Status      string `json:"status"`
 	Enabled     bool   `json:"enabled"`
@@ -36,12 +37,12 @@ type Agent struct {
 	CreatedAt   int64  `json:"created_at"`
 }
 
-const agentCols = `id, name, base_url, route_region, region, public_ip, country, city, version, status, enabled, auto_sleep, render, allow_headed, last_error, last_seen_at, created_at`
+const agentCols = `id, name, base_url, route_region, region, public_ip, country, city, state, version, status, enabled, auto_sleep, render, allow_headed, last_error, last_seen_at, created_at`
 
 func scanAgent(row scanner) (*Agent, error) {
 	var a Agent
 	var seen sql.NullInt64
-	if err := row.Scan(&a.ID, &a.Name, &a.BaseURL, &a.RouteRegion, &a.Region, &a.PublicIP, &a.Country, &a.City, &a.Version, &a.Status,
+	if err := row.Scan(&a.ID, &a.Name, &a.BaseURL, &a.RouteRegion, &a.Region, &a.PublicIP, &a.Country, &a.City, &a.State, &a.Version, &a.Status,
 		&a.Enabled, &a.AutoSleep, &a.Render, &a.AllowHeaded, &a.LastError, &seen, &a.CreatedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
@@ -110,8 +111,8 @@ func (s *Store) ListAgents(ctx context.Context) ([]Agent, error) {
 
 // AgentHealth is what a successful health ping or check reports.
 type AgentHealth struct {
-	Region, PublicIP, Country, City, Version string
-	Render, AllowHeaded                      bool
+	Region, PublicIP, Country, City, State, Version string
+	Render, AllowHeaded                             bool
 }
 
 // MarkAgentSeen records a successful contact.
@@ -124,12 +125,12 @@ func (s *Store) MarkAgentSeen(ctx context.Context, id int64, h *AgentHealth) err
 	// log the same move twice.
 	s.seenMu.Lock()
 	defer s.seenMu.Unlock()
-	var name, oldRegion, oldCountry, oldCity, oldIP string
-	_ = s.DB.QueryRowContext(ctx, `SELECT name, region, country, city, public_ip FROM agents WHERE id = ?`, id).
-		Scan(&name, &oldRegion, &oldCountry, &oldCity, &oldIP)
+	var name, oldRegion, oldCountry, oldCity, oldState, oldIP string
+	_ = s.DB.QueryRowContext(ctx, `SELECT name, region, country, city, state, public_ip FROM agents WHERE id = ?`, id).
+		Scan(&name, &oldRegion, &oldCountry, &oldCity, &oldState, &oldIP)
 	_, err := s.DB.ExecContext(ctx, `UPDATE agents SET status = 'online', last_error = '', last_seen_at = ?,
-		region = CASE WHEN ? <> '' THEN ? ELSE region END, public_ip = ?, country = ?, city = ?, version = ?, render = ?, allow_headed = ?
-		WHERE id = ?`, now(), h.Region, h.Region, h.PublicIP, h.Country, h.City, h.Version, h.Render, h.AllowHeaded, id)
+		region = CASE WHEN ? <> '' THEN ? ELSE region END, public_ip = ?, country = ?, city = ?, state = ?, version = ?, render = ?, allow_headed = ?
+		WHERE id = ?`, now(), h.Region, h.Region, h.PublicIP, h.Country, h.City, h.State, h.Version, h.Render, h.AllowHeaded, id)
 	if err != nil {
 		return err
 	}
@@ -138,8 +139,11 @@ func (s *Store) MarkAgentSeen(ctx context.Context, id int64, h *AgentHealth) err
 	if !strings.HasPrefix(h.Region, "local-") || h.Country == "" {
 		return nil
 	}
-	from, fromRegion := Place(oldCity, oldCountry), oldRegion
-	samePlace := h.Country == oldCountry && h.City == oldCity
+	from, fromRegion, fromState := Place(oldCity, oldCountry), oldRegion, oldState
+	// A state appearing where none was known (an older agent or database)
+	// isn't a move.
+	samePlace := h.Country == oldCountry && h.City == oldCity &&
+		(h.State == oldState || h.State == "" || oldState == "")
 	// A new public IP in the same place means the VPN reconnected (often to
 	// another server in the same city): recorded as a reconnect.
 	reconnect := samePlace && oldIP != "" && h.PublicIP != "" && h.PublicIP != oldIP
@@ -156,18 +160,33 @@ func (s *Store) MarkAgentSeen(ctx context.Context, id int64, h *AgentHealth) err
 		if n > 0 {
 			return nil
 		}
-		from, fromRegion, oldIP = "", "", ""
+		from, fromRegion, fromState, oldIP = "", "", "", ""
 	}
 	_ = s.Audit(ctx, 0, ActionLocationChanged, map[string]any{
 		"agent_id": id, "agent": name, "from": from, "from_region": fromRegion,
 		"to": Place(h.City, h.Country), "region": h.Region, "ip": h.PublicIP,
-		"reconnect": reconnect, "from_ip": oldIP,
+		"reconnect": reconnect, "from_ip": oldIP, "state": h.State, "from_state": fromState,
 	})
 	return nil
 }
 
 // ActionLocationChanged is the audit action for a local agent's move or reconnect.
 const ActionLocationChanged = "agent_location_changed"
+
+// Place is the agent's location: "Chicago, Illinois, US".
+func (a Agent) Place() string { return PlaceState(a.City, a.State, a.Country) }
+
+// PlaceState is "City, State, CC" ("Chicago, Illinois, US"), leaving out a
+// part that is unknown or repeats the city ("Singapore, SG").
+func PlaceState(city, state, country string) string {
+	if state == "" || state == city || country == "" {
+		return Place(city, country)
+	}
+	if city == "" {
+		return state + ", " + country
+	}
+	return city + ", " + state + ", " + country
+}
 
 // Place is "City, CC", or just the country code, or "" when unknown.
 func Place(city, country string) string {
@@ -186,7 +205,23 @@ type LocationChange struct {
 	Agent, From, To    string
 	Region, FromRegion string
 	IP, FromIP         string
-	Reconnect          bool // same place, new IP (the VPN reconnected)
+	State, FromState   string // state or province, when known
+	Reconnect          bool   // same place, new IP (the VPN reconnected)
+}
+
+// ToPlace is the destination with its state: "Chicago, Illinois, US".
+func (c LocationChange) ToPlace() string { return withState(c.To, c.State) }
+
+// FromPlace is the previous location with its state.
+func (c LocationChange) FromPlace() string { return withState(c.From, c.FromState) }
+
+// withState puts a state into a recorded "City, CC" place.
+func withState(place, state string) string {
+	city, cc, ok := strings.Cut(place, ", ")
+	if !ok || state == "" || state == city {
+		return place
+	}
+	return city + ", " + state + ", " + cc
 }
 
 // LocationHistory returns the most recent location changes, newest first.
@@ -208,11 +243,13 @@ func (s *Store) LocationHistory(ctx context.Context, limit int) ([]LocationChang
 			Agent, From, To, Region, IP string
 			FromRegion                  string `json:"from_region"`
 			FromIP                      string `json:"from_ip"`
+			FromState                   string `json:"from_state"`
+			State                       string
 			Reconnect                   bool
 		}
 		_ = json.Unmarshal([]byte(raw), &d)
 		c.Agent, c.From, c.To, c.Region, c.FromRegion, c.IP = d.Agent, d.From, d.To, d.Region, d.FromRegion, d.IP
-		c.FromIP, c.Reconnect = d.FromIP, d.Reconnect
+		c.FromIP, c.Reconnect, c.State, c.FromState = d.FromIP, d.Reconnect, d.State, d.FromState
 		out = append(out, c)
 	}
 	return out, rows.Err()

@@ -40,7 +40,7 @@ func (g *fakeGeo) server(t *testing.T) *httptest.Server {
 			w.WriteHeader(http.StatusTooManyRequests)
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]string{"ip": g.ip, "country": g.country, "city": "City " + g.country})
+		json.NewEncoder(w).Encode(map[string]string{"ip": g.ip, "country": g.country, "city": "City " + g.country, "region": "State " + g.country})
 	}))
 	t.Cleanup(srv.Close)
 	return srv
@@ -91,7 +91,7 @@ func TestAgentFollowsLocation(t *testing.T) {
 	// The VPN app switches to Germany; "Detect location" sees it at once.
 	geo.set("DE", "203.0.113.9", false)
 	h = signedDo(t, http.MethodPost, srv.URL+"/locate")
-	if h.Region != "local-de" || h.PublicIP != "203.0.113.9" || h.City != "City DE" {
+	if h.Region != "local-de" || h.PublicIP != "203.0.113.9" || h.City != "City DE" || h.State != "State DE" {
 		t.Fatalf("after switch: %+v", h)
 	}
 

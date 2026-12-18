@@ -1,7 +1,7 @@
 {{define "content"}}
 <div class="page-head">
   <h1 class="with-badge">Admin
-    <span class="badge badge-version" title="GeoView version{{with .Data.Build.Commit}}, built from git commit {{.}}{{end}}{{if .Data.Build.Modified}} with uncommitted changes{{end}}">Version {{.Data.Build.Version}}{{with .Data.Build.Commit}} · build {{.}}{{end}}{{if .Data.Build.Modified}} · modified{{end}}</span>
+    <span class="badge badge-version" title="GeoView version{{with .Data.Build.Commit}}, built from git commit {{.}}{{end}}{{if .Data.Build.Modified}} with uncommitted changes{{end}}{{with .Data.Build.BuiltAt}}, built {{.}}{{end}}">Version {{.Data.Build.Version}}{{with .Data.Build.Commit}} · build {{.}}{{end}}{{if .Data.Build.Modified}} · modified{{end}}{{with .Data.Build.BuiltAt}} · {{.}}{{end}}</span>
   </h1>
   <p class="muted">Wall layout, credentials, limits and users.</p>
 </div>
@@ -247,7 +247,7 @@
             <tr>
               <td><strong>{{.Name}}</strong><br><code class="small">{{.BaseURL}}</code>{{with .RouteRegion}}<br><span class="small muted">routed to Fly region <code>{{.}}</code></span>{{end}}</td>
               <td>{{if .Region}}<code>{{.Region}}</code>{{else}}<span class="muted">—</span>{{end}}{{if and (hasPrefix .Region "local-") (not .RouteRegion)}}<br><span class="small muted">follows this PC's location (VPN)</span>{{end}}</td>
-              <td>{{if .City}}{{.City}}, {{end}}{{.Country}}<br><code class="small">{{dash .PublicIP}}</code></td>
+              <td>{{.Place}}<br><code class="small">{{dash .PublicIP}}</code></td>
               <td><span class="status status-{{if eq .Status "online"}}ok{{else if eq .Status "sleeping"}}skipped{{else if eq .Status "down"}}fail{{else}}none{{end}}">{{.Status}}</span>{{if not .Enabled}} <span class="pill">disabled</span>{{end}}
                 {{with .LastError}}<br><span class="small muted">{{.}}</span>{{end}}</td>
               <td class="small">reachability{{if .Render}}, render{{end}}{{if .AllowHeaded}}, visible browser{{end}}</td>
@@ -277,14 +277,14 @@
       </div>
       <div class="card" id="location-history">
         <h2>Location history</h2>
-        <p class="muted">Each time the local agent's location changes (you switch the VPN, or turn it off), or the VPN reconnects in the same city with a new IP address, it's recorded here and in the audit log. The location is checked every 2 minutes, so a switch shorter than that can be missed. Kept for 365 days; the last {{len .Data.Locations}} are shown. <a href="/admin?audit=agent_location_changed#audit">See them in the audit log</a>.</p>
+        <p class="muted">Each time the local agent's location changes (you switch the VPN, or turn it off), or the VPN reconnects in the same city with a new IP address, it's recorded here and in the audit log. The location is checked every 2 minutes, so a switch shorter than that can be missed. Kept for 365 days; the last {{len .Data.Locations}} are shown. <a href="/admin/vpn"><strong>VPN connections report</strong></a> (totals per location) · <a href="/admin?audit=agent_location_changed#audit">See them in the audit log</a>.</p>
         <table class="table" data-sortable>
           <thead><tr><th data-sort="num" aria-sort="descending">Connected</th><th data-sort="text">Location</th><th data-sort="text">Region</th><th>For</th><th>IP</th></tr></thead>
           <tbody>
           {{range .Data.Locations}}
             <tr>
               <td data-value="{{.At}}">{{ts .At}}</td>
-              <td><strong>{{.To}}</strong>{{if .Reconnect}}<br><span class="small muted">reconnected · new IP{{with .FromIP}} (was {{.}}){{end}}</span>{{else}}{{with .From}}<br><span class="small muted">from {{.}}</span>{{end}}{{end}}</td>
+              <td><strong>{{.ToPlace}}</strong>{{if .Reconnect}}<br><span class="small muted">reconnected · new IP{{with .FromIP}} (was {{.}}){{end}}</span>{{else}}{{with .FromPlace}}<br><span class="small muted">from {{.}}</span>{{end}}{{end}}</td>
               <td><code>{{.Region}}</code></td>
               <td>{{.For}}{{if .Current}} <span class="badge badge-version">now</span>{{end}}</td>
               <td><code class="small">{{dash .IP}}</code></td>

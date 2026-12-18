@@ -30,10 +30,10 @@ func TestLocationBadge(t *testing.T) {
 		t.Errorf("unreached agent: %s", p)
 	}
 
-	_ = e.st.MarkAgentSeen(ctx, id, &store.AgentHealth{Region: "local-gb", PublicIP: "203.0.113.9", Country: "GB", City: "London"})
+	_ = e.st.MarkAgentSeen(ctx, id, &store.AgentHealth{Region: "local-gb", PublicIP: "203.0.113.9", Country: "GB", City: "London", State: "England"})
 	res, _ = admin.Get(e.srv.URL + "/targets")
 	p := body(t, res)
-	if !strings.Contains(p, "VPN: London, GB") || !strings.Contains(p, `<a href="/admin#agents" id="location-badge" class="loc-badge"`) {
+	if !strings.Contains(p, "VPN: London, England, GB") || !strings.Contains(p, `<a href="/admin/vpn" id="location-badge" class="loc-badge"`) {
 		t.Error("admin top bar lacks the linked location")
 	}
 	if strings.Contains(p, "&lt;a href") || strings.Contains(p, "&lt;span") {
@@ -56,7 +56,7 @@ func TestLocationBadge(t *testing.T) {
 	viewer := e.client(t)
 	login(t, e, viewer, "viewer")
 	res, _ = viewer.Get(e.srv.URL + "/dashboard")
-	if p := body(t, res); !strings.Contains(p, `<span id="location-badge" class="loc-badge"`) || !strings.Contains(p, "VPN: Denver, US") || strings.Contains(p, `href="/admin#agents"`) {
+	if p := body(t, res); !strings.Contains(p, `<span id="location-badge" class="loc-badge"`) || !strings.Contains(p, "VPN: Denver, US") || strings.Contains(p, `href="/admin/vpn"`) {
 		t.Error("viewer: want the location without the Admin link")
 	}
 
@@ -68,7 +68,7 @@ func TestLocationBadge(t *testing.T) {
 		t.Fatal("no Location history card")
 	}
 	card := p[i:j]
-	if d, l := strings.Index(card, "Denver, US"), strings.Index(card, "from London, GB"); d < 0 || l < d || !strings.Contains(card, ">now<") {
+	if d, l := strings.Index(card, "Denver, US"), strings.Index(card, "from London, England, GB"); d < 0 || l < d || !strings.Contains(card, ">now<") {
 		t.Errorf("location history card: %s", card)
 	}
 	if !strings.Contains(card, `<table class="table" data-sortable>`) || !strings.Contains(card, `<th data-sort="num" aria-sort="descending">Connected</th>`) ||

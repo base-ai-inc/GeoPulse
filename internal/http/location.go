@@ -17,6 +17,7 @@ import (
 // local agent.
 type locationView struct {
 	City, Country, Region string
+	Place                 string // "Chicago, Illinois, US"
 	Known                 bool   // a fresh lookup with a country
 	Reason                string // why it isn't known
 	Admin                 bool   // link to Admin → Region agents
@@ -31,7 +32,7 @@ func (s *Server) localLocation(ctx context.Context, admin bool) *locationView {
 		if !a.Enabled || !strings.HasPrefix(a.Region, "local") {
 			continue
 		}
-		v := &locationView{City: a.City, Country: a.Country, Region: a.Region, Admin: admin}
+		v := &locationView{City: a.City, Country: a.Country, Region: a.Region, Place: a.Place(), Admin: admin}
 		switch {
 		case a.Status != "online":
 			v.Reason = "local agent " + a.Status

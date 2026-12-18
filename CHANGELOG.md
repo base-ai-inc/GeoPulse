@@ -8,10 +8,20 @@ the `VERSION` file.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-18
+
+- Locations include the state or province: "VPN: Chicago, Illinois, US" in
+  the top bar, region agents, location history and the VPN report.
+- Build date and time in the Admin version badge ("Version 1.1.0 · build
+  abc1234 · 2026-12-18 08:30"), set when the server is built.
 - "VPN: London, GB" location badge in the top bar: where this PC's connection
   appears to be (the local agent follows the VPN), refreshed every minute.
 - Audit log filter by kind of entry (e.g. only VPN connections); shows the
   newest 200.
+- VPN connections report (Admin → Region agents → Location history, or click
+  the "VPN:" badge in the top bar): totals per location (connections, total
+  time, share, longest), every connection with how long it lasted, a period
+  picker and CSV download.
 - Location history also records VPN reconnects: same city, new IP address.
 - Admin tables sort by date, newest first (Region agents by last seen); click
   a column heading to sort by it, again to reverse.

@@ -35,6 +35,7 @@ var pages = []string{
 	"targets/detail.html",
 	"admin/index.html",
 	"admin/login.html",
+	"admin/vpn.html",
 	"wall/index.html",
 }
 

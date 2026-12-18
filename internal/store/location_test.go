@@ -80,3 +80,47 @@ func TestLocationHistory(t *testing.T) {
 		t.Fatalf("after restart: %+v", h)
 	}
 }
+
+func TestLocationState(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(ctx, filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	id, _ := st.CreateAgent(ctx, "Local agent", "http://127.0.0.1:8081", "local", false)
+	seen := func(city, state, ip string) {
+		t.Helper()
+		if err := st.MarkAgentSeen(ctx, id, &AgentHealth{Region: "local-us", Country: "US", City: city, State: state, PublicIP: ip}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seen("Chicago", "", "203.0.113.1")         // from before states were known
+	seen("Chicago", "Illinois", "203.0.113.1") // the state appears: not a move
+	seen("Detroit", "Michigan", "203.0.113.2")
+	h, _ := st.LocationHistory(ctx, 10)
+	if len(h) != 2 {
+		t.Fatalf("history = %+v", h)
+	}
+	if h[0].ToPlace() != "Detroit, Michigan, US" || h[0].FromPlace() != "Chicago, Illinois, US" || h[0].To != "Detroit, US" {
+		t.Errorf("move = %+v (to %q, from %q)", h[0], h[0].ToPlace(), h[0].FromPlace())
+	}
+	if h[1].ToPlace() != "Chicago, US" {
+		t.Errorf("start = %q", h[1].ToPlace())
+	}
+	a, _ := st.AgentByID(ctx, id)
+	if a.State != "Michigan" || a.Place() != "Detroit, Michigan, US" {
+		t.Errorf("agent = %+v", a)
+	}
+	for in, want := range map[[3]string]string{
+		{"Chicago", "Illinois", "US"}:    "Chicago, Illinois, US",
+		{"Singapore", "Singapore", "SG"}: "Singapore, SG",
+		{"", "Illinois", "US"}:           "Illinois, US",
+		{"London", "", "GB"}:             "London, GB",
+		{"", "", ""}:                     "",
+	} {
+		if got := PlaceState(in[0], in[1], in[2]); got != want {
+			t.Errorf("PlaceState%v = %q, want %q", in, got, want)
+		}
+	}
+}

@@ -32,7 +32,8 @@ function Get-GoLdflags {
     $ErrorActionPreference = "Continue"
     $commit = Get-Commit
     # Never empty: Windows PowerShell drops an empty argument after -ldflags.
-    $flags = "-X geopulse.Commit=$commit"
+    $built = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+    $flags = "-X geopulse.Built=$built -X geopulse.Commit=$commit"
     if (-not $commit) { return $flags }
     if (git status --porcelain --untracked-files=no 2>$null) { $flags += " -X geopulse.Modified=true" }
     return $flags
